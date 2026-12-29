@@ -88,8 +88,10 @@ void main() {
     for (final size in sizes.entries) {
       testWidgets('${spec.title} runs on a ${size.key}', (tester) async {
         await open(tester, ArcadeScreen(spec), size.value);
-        await tester.ensureVisible(find.text('Start'));
-        await tester.tap(find.text('Start'));
+        final rain = spec == wordRainSpec;
+        final start = find.text(rain ? 'START GAME' : 'Start');
+        await tester.ensureVisible(start);
+        await tester.tap(start);
         // Few keys: in Code Breaker wrong ones end the game quickly.
         for (var i = 0; i < 120; i++) {
           await tester.pump(const Duration(milliseconds: 50));
@@ -97,6 +99,19 @@ void main() {
         }
         await tester.sendKeyEvent(LogicalKeyboardKey.escape);
         await tester.pump();
+        if (rain) {
+          expect(find.text('Game Paused'), findsOneWidget);
+          await tester.tap(find.text('H'));
+          await tester.tap(find.text('Resume'));
+          for (var i = 0; i < 800; i++) {
+            await tester.pump(const Duration(milliseconds: 50));
+          }
+          await tester.ensureVisible(find.text('Change Mode'));
+          await tester.tap(find.text('Change Mode'));
+          await tester.pump();
+          expect(start, findsOneWidget);
+          return;
+        }
         expect(find.text('Paused'), findsOneWidget);
         await tester.tap(find.text('End game'));
         await tester.pump();

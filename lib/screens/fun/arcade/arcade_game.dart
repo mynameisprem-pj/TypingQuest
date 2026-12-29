@@ -22,7 +22,7 @@ abstract class ArcadeGame {
   ArcadeGame(this.level);
 
   /// 0 easy, 1 medium, 2 hard.
-  final int level;
+  int level;
   final Random rng = Random();
 
   /// Play area in game units. At least about 460 tall on normal screens;
@@ -71,6 +71,12 @@ abstract class ArcadeGame {
   /// so a small phone leaves about as much time to react.
   double get speedX => (w / 900).clamp(.5, 1.25);
   double get speedY => (h / 700).clamp(.55, 1.2);
+
+  /// Typed part of the current word.
+  String get input => '';
+
+  /// Lets go of the current word.
+  void release() {}
 
   /// Items besides score and lives.
   List<HudItem> get hud => const [];
@@ -231,6 +237,16 @@ mixin TargetTyping<T extends WordTarget> on ArcadeGame {
     }
   }
 
+  @override
+  String get input => locked?.word.substring(0, locked!.typed) ?? '';
+
+  @override
+  void release() {
+    _justMissed = false;
+    locked?.typed = 0;
+    locked = null;
+  }
+
   void _wrong() {
     _justMissed = true;
     miss();
@@ -242,8 +258,7 @@ mixin TargetTyping<T extends WordTarget> on ArcadeGame {
       _justMissed = false;
       return;
     }
-    locked?.typed = 0;
-    locked = null;
+    release();
   }
 }
 

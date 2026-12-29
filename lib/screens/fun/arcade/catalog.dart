@@ -8,6 +8,7 @@ import '../games/typing_knight.dart';
 import '../games/word_rain.dart';
 import '../games/word_tsunami.dart';
 import '../games/zombie_survival.dart';
+import '../games/word_rain_skin.dart';
 import 'arcade_screen.dart';
 
 List<String> _keys(String name) =>
@@ -19,6 +20,7 @@ final wordRainSpec = ArcadeSpec(
   icon: Icons.water_drop_rounded,
   accent: const Color(0xFF4C6EF5),
   dark: false,
+  skin: const WordRainSkin(),
   howTo: const [
     'Type the first letter to pick a word, then finish it.',
     'Low words are worth more. Three that land end the game.',

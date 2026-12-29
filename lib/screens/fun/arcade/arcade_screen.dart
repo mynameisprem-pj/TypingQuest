@@ -26,6 +26,9 @@ class ArcadeSpec {
   final ArcadeGame Function(int level) create;
   final bool dark;
 
+  /// Own look for the menu, game and results, instead of the shared one.
+  final ArcadeSkin? skin;
+
   const ArcadeSpec({
     required this.title,
     required this.tagline,
@@ -36,6 +39,7 @@ class ArcadeSpec {
     required this.create,
     this.levels = const ['Easy', 'Medium', 'Hard'],
     this.dark = true,
+    this.skin,
   });
 
   static bool get _saves =>
@@ -52,6 +56,44 @@ class ArcadeSpec {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setInt('${ProfileService().keyPrefix}${scoreKeys[level]}', score);
   }
+}
+
+/// What a skin can show and do. The shell keeps running the game.
+class ArcadeView {
+  const ArcadeView({
+    required this.game,
+    required this.level,
+    required this.best,
+    required this.newBest,
+    required this.paused,
+    required this.canvas,
+    required this.changes,
+    required this.start,
+    required this.togglePause,
+    required this.toMenu,
+    required this.setLevel,
+    required this.release,
+  });
+
+  /// Null on the menu.
+  final ArcadeGame? game;
+  final int level, best;
+  final bool newBest, paused;
+
+  /// The play area.
+  final Widget canvas;
+
+  /// Fires when a number or the current word changes, not on every frame.
+  final Listenable changes;
+  final VoidCallback start, togglePause, toMenu, release;
+  final void Function(int level) setLevel;
+}
+
+abstract class ArcadeSkin {
+  const ArcadeSkin();
+  Widget menu(ArcadeView view);
+  Widget play(ArcadeView view);
+  Widget results(ArcadeView view);
 }
 
 enum _Phase { menu, playing, paused, over }
@@ -127,6 +169,7 @@ class _ArcadeScreenState extends State<ArcadeScreen>
   }
 
   void _chooseLevel(int level) {
+    if (_phase != _Phase.over) _game?.level = level;
     setState(() {
       _level = level;
       _best = 0;
@@ -197,7 +240,10 @@ class _ArcadeScreenState extends State<ArcadeScreen>
   void _sync() {
     final game = _game!;
     _live.value = _Live(
-        game.score, game.showHearts ? game.lives : null, game.hud);
+        game.score,
+        game.showHearts ? game.lives : null,
+        game.hud,
+        game.input);
     _hint.value = KeyHint(game.nextChar);
   }
 
@@ -244,6 +290,7 @@ class _ArcadeScreenState extends State<ArcadeScreen>
   @override
   Widget build(BuildContext context) {
     final playing = _phase == _Phase.playing;
+    final skin = _spec.skin;
     final body = TypingSurface(
       onChar: _onChar,
       onBackspace: () => _game?.onBackspace(),
@@ -254,6 +301,9 @@ class _ArcadeScreenState extends State<ArcadeScreen>
       enabled: playing,
       dark: _dark,
       child: switch (_phase) {
+        _Phase.menu when skin != null => skin.menu(_view()),
+        _Phase.over when skin != null => skin.results(_view()),
+        _ when skin != null => skin.play(_view()),
         _Phase.menu => _menu(),
         _Phase.over => _results(),
         _ => _play(),
@@ -272,6 +322,35 @@ class _ArcadeScreenState extends State<ArcadeScreen>
           body: SafeArea(bottom: false, child: body),
         ),
       ),
+    );
+  }
+
+  Widget _canvas(ArcadeGame game) => RepaintBoundary(
+        child: ClipRect(
+          child: CustomPaint(
+              painter: _GamePainter(game, _frame),
+              child: const SizedBox.expand()),
+        ),
+      );
+
+  ArcadeView _view() {
+    final game = _game;
+    return ArcadeView(
+      game: game,
+      level: _level,
+      best: max(_best, _phase == _Phase.over ? game!.score : 0),
+      newBest: _phase == _Phase.over && game!.score > 0 && game.score >= _best,
+      paused: _phase == _Phase.paused,
+      canvas: game == null ? const SizedBox() : _canvas(game),
+      changes: _live,
+      start: _start,
+      togglePause: _phase == _Phase.paused ? _resume : _pause,
+      toMenu: _toMenu,
+      setLevel: _chooseLevel,
+      release: () {
+        game?.release();
+        if (game != null) _sync();
+      },
     );
   }
 
@@ -326,11 +405,7 @@ class _ArcadeScreenState extends State<ArcadeScreen>
         ),
         Expanded(
           child: Stack(fit: StackFit.expand, children: [
-            RepaintBoundary(
-              child: ClipRect(
-                child: CustomPaint(painter: _GamePainter(_game!, _frame)),
-              ),
-            ),
+            _canvas(_game!),
             if (_phase == _Phase.paused) _pausePanel(),
           ]),
         ),
@@ -565,15 +640,17 @@ class _Live {
   final int score;
   final int? lives;
   final List<HudItem> hud;
-  const _Live(this.score, this.lives, this.hud);
+  final String input;
+  const _Live(this.score, this.lives, this.hud, this.input);
   @override
   bool operator ==(Object other) =>
       other is _Live &&
       other.score == score &&
       other.lives == lives &&
+      other.input == input &&
       listEquals(other.hud, hud);
   @override
-  int get hashCode => Object.hash(score, lives, Object.hashAll(hud));
+  int get hashCode => Object.hash(score, lives, input, Object.hashAll(hud));
 }
 
 class _GamePainter extends CustomPainter {
