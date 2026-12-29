@@ -13,20 +13,11 @@ extension DifficultyExt on Difficulty {
   String get description {
     switch (this) {
       case Difficulty.beginner:
-        // No mention of on-screen keyboard — a physical keyboard is required.
-        return 'Learn keys with finger placement guide and colour hints';
+        return 'Build accuracy with an on-screen keyboard and hand guide';
       case Difficulty.intermediate:
-        return 'Sentences & paragraphs without hints';
+        return 'Sentences and paragraphs, without a guide';
       case Difficulty.master:
-        return 'Complex text, high speed required';
-    }
-  }
-
-  String get emoji {
-    switch (this) {
-      case Difficulty.beginner:     return '🟢';
-      case Difficulty.intermediate: return '🟡';
-      case Difficulty.master:       return '🔴';
+        return 'Long, complex text at high speed';
     }
   }
 }

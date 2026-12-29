@@ -1,10 +1,18 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
-import '../../theme/app_theme.dart';
+import '../../core/keyboard_layout.dart';
+import '../../core/typing_engine.dart';
 import '../../models/game_models.dart';
+import '../../services/achievements_service.dart';
 import '../../services/lan_service.dart';
+import '../../services/session_recorder.dart';
 import '../../services/sound_service.dart';
+import '../../theme/app_theme.dart';
+import '../../widgets/app_scaffold.dart';
+import '../../widgets/result_dashboard.dart';
+import '../../widgets/typing_session_view.dart';
+import '../../widgets/typing_surface.dart';
+import '../../widgets/typing_text.dart';
 
 class RaceScreen extends StatefulWidget {
   final bool isHost;
@@ -34,986 +42,420 @@ class RaceScreen extends StatefulWidget {
 }
 
 class _RaceScreenState extends State<RaceScreen> {
-  // Typing
-  int _currentIndex = 0;
-  bool _lastWasWrong = false;
-  int _errorCount = 0;
-  bool _finished = false;
+  // Wrong keys do not move on, so every player types the same characters.
+  late final TypingEngine _engine =
+      TypingEngine.fromText(widget.raceText, stopOnError: true);
+  late final _textWords = List.of(_engine.words);
+  final _hint = ValueNotifier(KeyHint.none);
+  final _tick = ValueNotifier(0);
 
-  // Players
-  List<LanPlayer> _allPlayers = [];
-  bool _allDone = false;
-
-  // Timers
-  late Stopwatch _stopwatch;
+  late List<LanPlayer> _players = List.of(widget.initialPlayers);
+  late LanRacePhase _phase = widget.startAtMs == null
+      ? LanRacePhase.racing
+      : LanRacePhase.countdown;
+  TypingResult? _result;
+  bool _allDone = false, _cleanedUp = false;
   Timer? _uiTimer, _progressTimer;
 
-  // Stats — WPM is only recalculated when _currentIndex changes,
-  // not on every UI timer tick, to save CPU on low-end PCs
-  int _wpm = 0, _elapsedSecs = 0, _remainingSecs = 0, _wordsTyped = 0;
-  int _lastIndexForWpm = -1; // tracks whether recalc is needed
-  bool _timedEnded = false;
-  bool _cleanedUp = false;
-  int? _serverStartAtMs;
-  LanRacePhase _phase = LanRacePhase.lobby;
+  bool get _timed => widget.timedMode;
+  int get _limitMs => widget.timeLimitSeconds * 1000;
+  int get _wpm => (_result?.wpm ?? _engine.liveWpm).round();
+  int get _words =>
+      _engine.wordIndex +
+      (_engine.finished && _engine.currentTyped == _engine.currentTarget
+          ? 1
+          : 0);
 
-  final FocusNode _focus = FocusNode();
+  int get _countdownSeconds {
+    final left = (widget.startAtMs ?? 0) - DateTime.now().millisecondsSinceEpoch;
+    return (left.clamp(0, 60000) / 1000).ceil();
+  }
 
   @override
   void initState() {
     super.initState();
+    _textWords; // copy the text before timed mode extends it
+    _engine.addListener(_onEngine);
+    _onEngine();
+    if (_phase == LanRacePhase.racing) _engine.begin();
 
-    _allPlayers = List.from(widget.initialPlayers);
-    _remainingSecs = widget.timeLimitSeconds;
-    _serverStartAtMs = widget.startAtMs;
-    _phase = _serverStartAtMs == null
-        ? LanRacePhase.racing
-        : LanRacePhase.countdown;
-
-    _stopwatch = Stopwatch();
-    if (_phase == LanRacePhase.racing) _stopwatch.start();
-
-    // UI timer: 200ms — only calls setState when something actually changed
-    _uiTimer = Timer.periodic(const Duration(milliseconds: 200), (_) {
-      if (!mounted) return;
-      final nowMs = DateTime.now().millisecondsSinceEpoch;
-
-      if (_phase == LanRacePhase.countdown &&
-          _serverStartAtMs != null &&
-          nowMs >= _serverStartAtMs!) {
-        _handlePhaseChanged(LanRacePhase.racing);
-      }
-
-      final newElapsed = _stopwatch.elapsed.inSeconds;
-      final newRemaining = widget.timedMode && _phase == LanRacePhase.racing
-          ? (widget.timeLimitSeconds - newElapsed).clamp(0, widget.timeLimitSeconds)
-          : _remainingSecs;
-
-      // Only recalculate WPM if index changed since last check
-      if (_currentIndex != _lastIndexForWpm) {
-        _lastIndexForWpm = _currentIndex;
-        _updateWpm(newElapsed);
-      }
-
-      bool timedShouldEnd = widget.timedMode &&
-          _phase == LanRacePhase.racing &&
-          newRemaining == 0 &&
-          !_timedEnded;
-
-      setState(() {
-        _elapsedSecs = newElapsed;
-        _remainingSecs = newRemaining;
-      });
-
-      if (timedShouldEnd) _onTimedEnd();
-    });
-
+    _uiTimer = Timer.periodic(const Duration(milliseconds: 100), (_) => _onTick());
     _progressTimer = Timer.periodic(
         const Duration(milliseconds: 250), (_) => _sendProgress());
 
-    // Callbacks
-    if (widget.isHost && widget.hostService != null) {
-      widget.hostService!.onPlayersChanged = (p) {
-        if (mounted) setState(() => _allPlayers = p);
-      };
-      widget.hostService!.onPhaseChanged = _handlePhaseChanged;
-      widget.hostService!.onRaceComplete = (players) {
-        if (!mounted) return;
-        setState(() => _allPlayers = players);
-        _markRaceComplete();
-      };
-    } else if (!widget.isHost && widget.clientService != null) {
-      widget.clientService!.onPlayersChanged = (p) {
-        if (mounted) setState(() => _allPlayers = p);
-      };
-      widget.clientService!.onPhaseChanged = _handlePhaseChanged;
-      widget.clientService!.onRaceComplete = (players) {
-        if (!mounted) return;
-        setState(() => _allPlayers = players);
-        _markRaceComplete();
-      };
+    void onPlayers(List<LanPlayer> p) {
+      if (mounted) setState(() => _players = p);
+    }
+
+    void onComplete(List<LanPlayer> p) {
+      if (!mounted) return;
+      _players = p;
+      _markComplete();
+    }
+
+    if (widget.isHost) {
+      widget.hostService
+        ?..onPlayersChanged = onPlayers
+        ..onPhaseChanged = _onPhase
+        ..onRaceComplete = onComplete;
+    } else {
+      widget.clientService
+        ?..onPlayersChanged = onPlayers
+        ..onPhaseChanged = _onPhase
+        ..onRaceComplete = onComplete;
     }
   }
 
   @override
   void dispose() {
-    _uiTimer?.cancel();
-    _progressTimer?.cancel();
-    _focus.dispose();
+    _stopTimers();
+    _engine.dispose();
+    _hint.dispose();
+    _tick.dispose();
     _cleanupNetwork();
     super.dispose();
+  }
+
+  void _stopTimers() {
+    _uiTimer?.cancel();
+    _progressTimer?.cancel();
   }
 
   Future<void> _cleanupNetwork() async {
     if (_cleanedUp) return;
     _cleanedUp = true;
-    if (widget.isHost) {
-      await widget.hostService?.dispose();
-    } else {
-      await widget.clientService?.dispose();
-    }
+    await (widget.isHost
+        ? widget.hostService?.dispose()
+        : widget.clientService?.dispose());
   }
 
-  Future<void> _leaveRace() async {
+  Future<void> _leave() async {
     await _cleanupNetwork();
     if (mounted) Navigator.pop(context);
   }
 
-  void _handlePhaseChanged(LanRacePhase phase) {
+  void _onTick() {
+    if (_phase == LanRacePhase.countdown && _countdownSeconds == 0) {
+      _onPhase(LanRacePhase.racing);
+    }
+    if (_timed && !_engine.finished && _engine.elapsedMs >= _limitMs) {
+      _engine.finish(atMs: _limitMs);
+    }
+    _tick.value++;
+  }
+
+  void _onPhase(LanRacePhase phase) {
     if (!mounted) return;
     setState(() => _phase = phase);
-    if (phase == LanRacePhase.racing) {
-      if (!_stopwatch.isRunning) _stopwatch.start();
-    } else if (phase == LanRacePhase.results) {
-      _markRaceComplete();
-    }
+    if (phase == LanRacePhase.racing) _engine.begin();
+    if (phase == LanRacePhase.results) _markComplete();
   }
 
-  void _markRaceComplete() {
-    if (!mounted) return;
-    _stopwatch.stop();
-    _uiTimer?.cancel();
+  void _onEngine() {
+    _hint.value = KeyHint(_engine.nextChar, wrong: _engine.lastWasWrong);
+    if (_timed && !_engine.finished && _engine.wordsLeft < 40) {
+      _engine.addWords(_textWords);
+    }
+    if (_engine.finished && _result == null) _onOwnFinish();
+  }
+
+  void _onOwnFinish() {
+    final r = _result = _engine.result();
     _progressTimer?.cancel();
-    setState(() {
-      _phase = LanRacePhase.results;
-      _allDone = true;
-      if (widget.timedMode) _timedEnded = true;
-      _finished = true;
-    });
-  }
-
-  List<LanPlayer> get _sortedPlayers {
-    final list = List<LanPlayer>.from(_allPlayers);
-    if (widget.timedMode) {
-      list.sort((a, b) => b.wordsTyped.compareTo(a.wordsTyped));
-    } else if (_allDone) {
-      list.sort((a, b) => (a.rank ?? 999).compareTo(b.rank ?? 999));
-    } else {
-      list.sort((a, b) => b.progress.compareTo(a.progress));
-    }
-    return list;
-  }
-
-  // WPM + word count — only recomputed when _currentIndex changes
-  void _updateWpm(int elapsedSecs) {
-    if (elapsedSecs > 0) {
-      _wpm = ((_currentIndex / 5) / (elapsedSecs / 60)).round();
-    }
-    _wordsTyped = _currentIndex == 0
-        ? 0
-        : widget.raceText
-            .substring(0, _currentIndex)
-            .trim()
-            .split(RegExp(r'\s+'))
-            .where((w) => w.isNotEmpty)
-            .length;
-  }
-
-  void _sendProgress({bool force = false}) {
-    // Simplified guard: _finished covers all done states
-    if (!force && (_finished || _phase != LanRacePhase.racing)) return;
-    final progress = widget.raceText.isEmpty
-        ? 0.0
-        : (_currentIndex / widget.raceText.length).clamp(0.0, 1.0);
-    if (widget.isHost) {
-      widget.hostService
-          ?.updateHostProgress(progress, _wpm, wordsTyped: _wordsTyped);
-    } else {
-      widget.clientService
-          ?.sendProgress(progress, _wpm, wordsTyped: _wordsTyped, force: force);
-    }
-  }
-
-  void _onTimedEnd() {
-    if (_timedEnded) return;
-    _stopwatch.stop();
-    _uiTimer?.cancel();
-    _progressTimer?.cancel();
-    _updateWpm(_stopwatch.elapsed.inSeconds);
     _sendProgress(force: true);
-    _timedEnded = true;
-    _finished = true;
+    if (!_timed && !_allDone) {
+      final at = DateTime.now().millisecondsSinceEpoch;
+      final ms = (r.seconds * 1000).round();
+      if (widget.isHost) {
+        widget.hostService?.hostFinished(
+            finishClientTimestampMs: at,
+            finishElapsedMs: ms,
+            wpm: _wpm,
+            wordsTyped: _words);
+      } else {
+        widget.clientService?.sendFinished(
+            finishClientTimestampMs: at,
+            finishElapsedMs: ms,
+            wpm: _wpm,
+            wordsTyped: _words);
+      }
+    }
+    SoundService().playLevelComplete();
+    SessionRecorder.record('lan', r);
     if (mounted) setState(() {});
   }
 
-  void _onFinish() {
-    if (_finished) return;
-    _stopwatch.stop();
-    _uiTimer?.cancel();
-    _progressTimer?.cancel();
-    _updateWpm(_stopwatch.elapsed.inSeconds);
-    _sendProgress(force: true);
-    _finished = true;
-    final finishClientTimestampMs = DateTime.now().millisecondsSinceEpoch;
-    final finishElapsedMs = _stopwatch.elapsedMilliseconds;
+  void _markComplete() {
+    if (_allDone || !mounted) return;
+    _allDone = true;
+    _phase = LanRacePhase.results;
+    _stopTimers();
+    if (!_engine.finished) _engine.finish();
+    final first = _sorted.firstOrNull;
+    if (first?.name == widget.playerName && _players.length > 1) {
+      AchievementsService().unlock('lan_win');
+    }
+    setState(() {});
+  }
+
+  void _sendProgress({bool force = false}) {
+    if (!force && (_engine.finished || _phase != LanRacePhase.racing)) return;
+    final progress = _engine.progress;
     if (widget.isHost) {
-      widget.hostService?.hostFinished(
-        finishClientTimestampMs: finishClientTimestampMs,
-        finishElapsedMs: finishElapsedMs,
-        wpm: _wpm,
-        wordsTyped: _wordsTyped,
-      );
+      widget.hostService?.updateHostProgress(progress, _wpm, wordsTyped: _words);
     } else {
-      widget.clientService?.sendFinished(
-        finishClientTimestampMs: finishClientTimestampMs,
-        finishElapsedMs: finishElapsedMs,
-        wpm: _wpm,
-        wordsTyped: _wordsTyped,
-      );
+      widget.clientService?.sendProgress(progress, _wpm,
+          wordsTyped: _words, force: force);
     }
   }
 
-  // ── Key handler ───────────────────────────────────────────────────────
-  void _handleKey(KeyEvent event) {
-    if (_finished || _timedEnded || _phase != LanRacePhase.racing) return;
-    if (event is! KeyDownEvent && event is! KeyRepeatEvent) return;
-
-    String? char;
-    if (event.character != null && event.character!.isNotEmpty) {
-      char = event.character!;
-    } else if (event.logicalKey == LogicalKeyboardKey.space) {
-      char = ' ';
-    } else if (event.logicalKey == LogicalKeyboardKey.backspace) {
-      if (_currentIndex > 0 && _lastWasWrong) {
-        setState(() {
-          _currentIndex--;
-          _lastWasWrong = false;
-        });
-      }
-      return;
-    }
-
-    if (char == null) return;
-
-    final textLen = widget.raceText.length;
-    if (_currentIndex >= textLen) {
-      if (widget.timedMode) setState(() => _currentIndex = 0);
-      return;
-    }
-
-    if (char == widget.raceText[_currentIndex]) {
-      setState(() {
-        _currentIndex++;
-        _lastWasWrong = false;
-        // WPM is updated lazily in the UI timer, but force a quick update here
-        _updateWpm(_stopwatch.elapsed.inSeconds);
-        if (!widget.timedMode && _currentIndex >= textLen) _onFinish();
-      });
-      SoundService().playKeyClick();
-    } else {
-      setState(() {
-        _lastWasWrong = true;
-        _errorCount++;
-      });
-      SoundService().playError();
+  void _onChar(String c) {
+    switch (_engine.typeChar(c)) {
+      case KeyOutcome.correct:
+        SoundService().playKeyClick();
+      case KeyOutcome.wrong:
+        SoundService().playError();
+      case KeyOutcome.ignored:
     }
   }
+
+  List<LanPlayer> get _sorted => List.of(_players)
+    ..sort((a, b) => _timed
+        ? b.wordsTyped.compareTo(a.wordsTyped)
+        : _allDone
+            ? (a.rank ?? 999).compareTo(b.rank ?? 999)
+            : b.progress.compareTo(a.progress));
 
   // ── Build ─────────────────────────────────────────────────────────────
   @override
-  Widget build(BuildContext context) {
-    final progress = widget.raceText.isEmpty
-        ? 0.0
-        : (_currentIndex / widget.raceText.length).clamp(0.0, 1.0);
-
-    return Scaffold(
-      backgroundColor: AppTheme.background,
-      appBar: _buildAppBar(),
-      body: Stack(
-        children: [
-          KeyboardListener(
-            focusNode: _focus,
-            autofocus: true,
-            onKeyEvent: _handleKey,
-            child: Row(children: [
-              Expanded(
-                flex: 3,
-                child: Padding(
-                  padding: const EdgeInsets.all(28),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      _buildStatusBanner(progress),
-                      const SizedBox(height: 16),
-                      _buildProgressRow(progress),
-                      const SizedBox(height: 14),
-                      Expanded(child: _buildTextBox()),
-                    ],
-                  ),
-                ),
-              ),
-              _buildRightPanel(),
-            ]),
-          ),
-          if (_phase == LanRacePhase.countdown && _serverStartAtMs != null)
-            _buildCountdownOverlay(),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildCountdownOverlay() {
-    final nowMs = DateTime.now().millisecondsSinceEpoch;
-    final leftMs = (_serverStartAtMs! - nowMs).clamp(0, 60000);
-    final leftSecs = (leftMs / 1000).ceil();
-    final label = leftSecs > 0 ? '$leftSecs' : 'GO!';
-
-    return Positioned.fill(
-      child: AbsorbPointer(
-        child: Container(
-          color: Colors.black.withValues(alpha: 0.72),
-          child: Center(
-            child: AnimatedSwitcher(
-              duration: const Duration(milliseconds: 280),
-              transitionBuilder: (child, animation) {
-                final curved = CurvedAnimation(
-                  parent: animation,
-                  curve: Curves.easeOutBack,
-                );
-                return FadeTransition(
-                  opacity: animation,
-                  child: ScaleTransition(scale: curved, child: child),
-                );
-              },
-              child: Column(
-                key: ValueKey(label),
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    label,
-                    style: AppTheme.heading(
-                      140,
-                      color: leftSecs <= 1 ? AppTheme.gold : Colors.white,
-                    ).copyWith(fontWeight: FontWeight.w900, height: 0.95),
-                  ),
-                  const SizedBox(height: 10),
-                  Text(
-                    'Get ready',
-                    style: AppTheme.body(
-                      18,
-                      color: Colors.white.withValues(alpha: 0.9),
-                      weight: FontWeight.w600,
+  Widget build(BuildContext context) => Scaffold(
+        backgroundColor: AppTheme.background,
+        appBar: PageBar(
+          'LAN race',
+          subtitle: _timed
+              ? '${widget.timeLimitSeconds} seconds, most words wins'
+              : 'First to finish wins',
+          onBack: _leave,
+        ),
+        body: SafeArea(
+          child: LayoutBuilder(builder: (context, box) {
+            final wide = box.maxWidth >= 860;
+            final main = _result == null ? _race(wide) : _results(wide);
+            return Stack(children: [
+              Row(children: [
+                Expanded(child: main),
+                if (wide)
+                  SizedBox(
+                    width: 270,
+                    child: DecoratedBox(
+                      decoration: const BoxDecoration(
+                        color: AppTheme.surface,
+                        border:
+                            Border(left: BorderSide(color: AppTheme.cardBorder)),
+                      ),
+                      child: ListView(
+                        padding: const EdgeInsets.all(16),
+                        children: [
+                          Text('Standings', style: AppTheme.heading(15)),
+                          const SizedBox(height: 10),
+                          ..._standings(),
+                        ],
+                      ),
                     ),
                   ),
+              ]),
+              if (_phase == LanRacePhase.countdown) _countdown(),
+            ]);
+          }),
+        ),
+      );
+
+  Widget _race(bool wide) => TypingSurface(
+        onChar: _onChar,
+        onBackspace: _engine.backspace,
+        enabled: _phase == LanRacePhase.racing,
+        hint: _hint,
+        child: Column(children: [
+          if (!wide)
+            SizedBox(
+              height: 58,
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.all(8),
+                children: [
+                  for (final (i, p) in _sorted.indexed)
+                    Container(
+                      width: 150,
+                      margin: const EdgeInsets.only(right: 8),
+                      child: _player(i, p, compact: true),
+                    ),
                 ],
               ),
             ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  // ── AppBar ────────────────────────────────────────────────────────────
-  PreferredSizeWidget _buildAppBar() {
-    return AppBar(
-      backgroundColor: AppTheme.surface,
-      elevation: 0,
-      automaticallyImplyLeading: false,
-      title: Row(children: [
-        const Icon(Icons.lan, color: AppTheme.gold, size: 18),
-        const SizedBox(width: 8),
-        Text('LAN RACE', style: AppTheme.heading(15, color: AppTheme.gold)),
-        const SizedBox(width: 10),
-        _ModeBadge(timed: widget.timedMode),
-      ]),
-      actions: [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-          child: Row(children: [
-            _Pill('WPM', '$_wpm', AppTheme.primary),
-            const SizedBox(width: 8),
-            if (widget.timedMode) ...[
-              _Pill(
-                _timedEnded ? 'ENDED' : 'LEFT',
-                _timedEnded ? '✓' : '${_remainingSecs}s',
-                _remainingSecs <= 10 ? AppTheme.error : AppTheme.gold,
-              ),
-              const SizedBox(width: 8),
-              _Pill('WORDS', '$_wordsTyped', AppTheme.success),
-            ] else
-              _Pill('TIME', '${_elapsedSecs}s', AppTheme.textSecondary),
-          ]),
-        ),
-      ],
-      bottom: PreferredSize(
-        preferredSize: const Size.fromHeight(1),
-        child: Container(height: 1, color: AppTheme.cardBorder),
-      ),
-    );
-  }
-
-  // ── Status banner ─────────────────────────────────────────────────────
-  Widget _buildStatusBanner(double progress) {
-    if (_phase == LanRacePhase.countdown && _serverStartAtMs != null) {
-      final nowMs = DateTime.now().millisecondsSinceEpoch;
-      final leftMs = (_serverStartAtMs! - nowMs).clamp(0, 60000);
-      final leftSecs = (leftMs / 1000).ceil();
-      return Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        decoration: BoxDecoration(
-          color: AppTheme.gold.withValues(alpha: 0.1),
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: AppTheme.gold.withValues(alpha: 0.35)),
-        ),
-        child: Row(children: [
-          const Icon(Icons.timer_outlined, color: AppTheme.gold, size: 22),
-          const SizedBox(width: 12),
           Expanded(
-            child: Text(
-              'Race starts in ${leftSecs}s (synchronized)',
-              style: AppTheme.heading(15, color: AppTheme.gold),
-            ),
+            child: LayoutBuilder(builder: (context, box) {
+              final compact = box.maxWidth < 600;
+              final font = compact ? 21.0 : 26.0;
+              return Center(
+                child: SingleChildScrollView(
+                  padding: EdgeInsets.symmetric(
+                      horizontal: compact ? 18 : 36, vertical: 10),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      ListenableBuilder(
+                        listenable: _tick,
+                        builder: (_, _) {
+                          final left = ((_limitMs - _engine.elapsedMs) / 1000)
+                              .ceil()
+                              .clamp(0, widget.timeLimitSeconds);
+                          return Row(children: [
+                            LiveStat(
+                                label: _timed ? 'left' : 'seconds',
+                                value: _timed
+                                    ? '$left'
+                                    : '${_engine.elapsedMs ~/ 1000}',
+                                color: _timed && left <= 10
+                                    ? AppTheme.error
+                                    : AppTheme.primary),
+                            LiveStat(label: 'wpm', value: '$_wpm'),
+                            LiveStat(label: 'words', value: '$_words'),
+                          ]);
+                        },
+                      ),
+                      const SizedBox(height: 10),
+                      TypingText(
+                        engine: _engine,
+                        fontSize: font,
+                        maxLines: ((box.maxHeight - 90) / (font * 1.65))
+                            .floor()
+                            .clamp(1, 5),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            }),
           ),
         ]),
       );
-    }
 
-    // All done — show winner announcement
-    if (_allDone && !widget.timedMode) {
-      final sorted = _sortedPlayers;
-      final winner = sorted.isNotEmpty ? sorted.first : null;
-      final isWinner = winner?.name == widget.playerName;
-      return Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        decoration: BoxDecoration(
-          color: AppTheme.gold.withValues(alpha: 0.1),
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: AppTheme.gold.withValues(alpha: 0.4)),
-        ),
-        child: Row(children: [
-          const Text('🏆', style: TextStyle(fontSize: 22)),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(
-                isWinner ? '🎉 You won!' : '${winner?.name ?? "Someone"} won!',
-                style: AppTheme.heading(15, color: AppTheme.gold),
-              ),
-              Text('All players finished — see results on the right',
-                  style: AppTheme.body(12, color: AppTheme.textSecondary)),
-            ]),
-          ),
-        ]),
-      );
-    }
-
-    // Timed ended
-    if (_timedEnded) {
-      return Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        decoration: BoxDecoration(
-          color: AppTheme.success.withValues(alpha: 0.09),
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: AppTheme.success.withValues(alpha: 0.35)),
-        ),
-        child: Row(children: [
-          const Text('⏱', style: TextStyle(fontSize: 22)),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text("Time's up!",
-                  style: AppTheme.heading(15, color: AppTheme.success)),
-              Text('You typed $_wordsTyped words at $_wpm WPM',
-                  style: AppTheme.body(12, color: AppTheme.textSecondary)),
-            ]),
-          ),
-        ]),
-      );
-    }
-
-    // Finished, waiting for others (race mode)
-    if (_finished && !widget.timedMode) {
-      return Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        decoration: BoxDecoration(
-          color: AppTheme.primary.withValues(alpha: 0.09),
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: AppTheme.primary.withValues(alpha: 0.35)),
-        ),
-        child: Row(children: [
-          const Icon(Icons.check_circle_outline,
-              color: AppTheme.primary, size: 22),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('You finished! $_wpm WPM',
-                  style: AppTheme.heading(15, color: AppTheme.primary)),
-              Text('Waiting for other players to finish...',
-                  style: AppTheme.body(12, color: AppTheme.textSecondary)),
-            ]),
-          ),
-          const SizedBox(width: 8),
-          const SizedBox(
-            width: 16,
-            height: 16,
-            child: CircularProgressIndicator(
-                strokeWidth: 2, color: AppTheme.primary),
-          ),
-        ]),
-      );
-    }
-
-    // Countdown warning
-    if (widget.timedMode && _remainingSecs <= 10) {
-      return Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        decoration: BoxDecoration(
-          color: AppTheme.error.withValues(alpha: 0.07),
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: AppTheme.error.withValues(alpha: 0.4)),
-        ),
-        child: Row(children: [
-          const Icon(Icons.alarm, color: AppTheme.error, size: 18),
-          const SizedBox(width: 8),
-          Text('$_remainingSecs seconds left!',
-              style: AppTheme.body(14,
-                  color: AppTheme.error, weight: FontWeight.bold)),
-        ]),
-      );
-    }
-
-    return Text(
-      widget.timedMode
-          ? 'Type as many words as you can! Time: ${_remainingSecs}s'
-          : 'Type the text as fast as you can!',
-      style: AppTheme.body(14, color: AppTheme.textSecondary),
-    );
-  }
-
-  // ── Progress bar ──────────────────────────────────────────────────────
-  Widget _buildProgressRow(double progress) {
-    final timerProgress =
-        (_elapsedSecs / widget.timeLimitSeconds).clamp(0.0, 1.0);
-    return Row(children: [
-      Text(widget.playerName,
-          style: AppTheme.body(13, color: AppTheme.primary)),
-      const SizedBox(width: 10),
+  Widget _results(bool wide) {
+    final winner = _sorted.firstOrNull;
+    final won = winner?.name == widget.playerName;
+    final waiting = !_allDone && !_timed;
+    return Column(children: [
+      if (waiting) const LinearProgressIndicator(minHeight: 3),
       Expanded(
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(4),
-          child: LinearProgressIndicator(
-            value: widget.timedMode ? timerProgress : progress,
-            backgroundColor: AppTheme.primary.withValues(alpha: 0.1),
-            valueColor: AlwaysStoppedAnimation(
-                widget.timedMode ? AppTheme.gold : AppTheme.primary),
-            minHeight: 8,
+        child: ResultDashboard(
+          result: _result!,
+          testType: _timed ? 'race ${widget.timeLimitSeconds}' : 'race',
+          verdict: ResultVerdict(
+            waiting
+                ? 'You finished. Waiting for the other players'
+                : won
+                    ? 'You won the race'
+                    : '${winner?.name ?? 'Another player'} won the race',
+            passed: waiting || won,
           ),
+          actions: [
+            ResultAction('Leave race', Icons.logout_rounded, _leave,
+                primary: true),
+          ],
         ),
       ),
-      const SizedBox(width: 10),
-      Text(
-        widget.timedMode
-            ? '$_wordsTyped words'
-            : '${(progress * 100).round()}%',
-        style: AppTheme.body(12,
-            color: widget.timedMode ? AppTheme.gold : AppTheme.primary),
-      ),
+      if (!wide)
+        Container(
+          constraints: const BoxConstraints(maxHeight: 220),
+          decoration: const BoxDecoration(
+            color: AppTheme.surface,
+            border: Border(top: BorderSide(color: AppTheme.cardBorder)),
+          ),
+          child: ListView(
+            shrinkWrap: true,
+            padding: const EdgeInsets.all(14),
+            children: _standings(),
+          ),
+        ),
     ]);
   }
 
-  // ── Text box ──────────────────────────────────────────────────────────
-  Widget _buildTextBox() {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(24),
-      decoration: BoxDecoration(
-        color: AppTheme.card,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: _lastWasWrong
-              ? AppTheme.error.withValues(alpha: 0.5)
-              : _finished
-                  ? AppTheme.success.withValues(alpha: 0.3)
-                  : AppTheme.cardBorder,
-          width: _lastWasWrong || _finished ? 1.5 : 1,
-        ),
-      ),
-      child: _timedEnded
-          ? _buildTimedResults()
-          : (_finished && !widget.timedMode)
-              ? _buildRaceResults()
-              : SingleChildScrollView(child: _buildTextDisplay()),
-    );
-  }
-
-  Widget _buildTimedResults() {
-    final sorted = _sortedPlayers;
-    return Center(
-      child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-        const Text('⏱', style: TextStyle(fontSize: 40)),
-        const SizedBox(height: 10),
-        Text("Time's Up!",
-            style: AppTheme.heading(24, color: AppTheme.gold)),
-        const SizedBox(height: 6),
-        Text('You typed $_wordsTyped words at $_wpm WPM',
-            style: AppTheme.body(14, color: AppTheme.textSecondary)),
-        if (sorted.length > 1) ...[
-          const SizedBox(height: 20),
-          Text('FINAL STANDINGS',
-              style: AppTheme.body(11, color: AppTheme.textMuted)
-                  .copyWith(letterSpacing: 2, fontWeight: FontWeight.bold)),
-          const SizedBox(height: 10),
-          ...sorted.asMap().entries.map((e) {
-            final i = e.key;
-            final p = e.value;
-            final isMe = p.name == widget.playerName;
-            return Container(
-              margin: const EdgeInsets.only(bottom: 6),
-              padding:
-                  const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              decoration: BoxDecoration(
-                color: isMe
-                    ? AppTheme.primary.withValues(alpha: 0.08)
-                    : AppTheme.surface,
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(
-                    color: isMe
-                        ? AppTheme.primary.withValues(alpha: 0.3)
-                        : AppTheme.cardBorder),
-              ),
-              child: Row(children: [
-                Text(i == 0 ? '🥇' : i == 1 ? '🥈' : '🥉',
-                    style: const TextStyle(fontSize: 18)),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(p.name + (isMe ? ' (You)' : ''),
-                      style: AppTheme.body(14,
-                          color: isMe
-                              ? AppTheme.primary
-                              : AppTheme.textPrimary)),
-                ),
-                Text('${p.wordsTyped} words  •  ${p.wpm} wpm',
-                    style: AppTheme.body(12, color: AppTheme.textSecondary)),
+  Widget _countdown() => Positioned.fill(
+        child: ColoredBox(
+          color: const Color(0xD9141A2C),
+          child: Center(
+            child: ListenableBuilder(
+              listenable: _tick,
+              builder: (_, _) => Column(mainAxisSize: MainAxisSize.min, children: [
+                Text('$_countdownSeconds',
+                    style: AppTheme.mono(110, color: Colors.white)
+                        .copyWith(fontWeight: FontWeight.w600, height: 1)),
+                const SizedBox(height: 8),
+                Text('Race starting',
+                    style: AppTheme.body(17, color: Colors.white)),
               ]),
-            );
-          }),
-        ],
-      ]),
-    );
-  }
-
-  Widget _buildRaceResults() {
-    if (!_allDone) {
-      return Center(
-        child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-          const Text('🏁', style: TextStyle(fontSize: 44)),
-          const SizedBox(height: 12),
-          Text('You finished!',
-              style: AppTheme.heading(22, color: AppTheme.success)),
-          const SizedBox(height: 8),
-          Text('$_wpm WPM  •  $_errorCount errors',
-              style: AppTheme.body(14, color: AppTheme.textSecondary)),
-          const SizedBox(height: 20),
-          const SizedBox(
-            width: 28,
-            height: 28,
-            child: CircularProgressIndicator(
-                strokeWidth: 2.5, color: AppTheme.primary),
+            ),
           ),
-          const SizedBox(height: 10),
-          Text('Waiting for others to finish...',
+        ),
+      );
+
+  List<Widget> _standings() => [
+        if (_players.isEmpty)
+          Text('Waiting for player data',
               style: AppTheme.body(13, color: AppTheme.textSecondary)),
-        ]),
-      );
-    }
+        for (final (i, p) in _sorted.indexed)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: _player(i, p),
+          ),
+      ];
 
-    final sorted = _sortedPlayers;
-    return Center(
-      child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-        const Text('🏆', style: TextStyle(fontSize: 44)),
-        const SizedBox(height: 10),
-        Text('Race Complete!',
-            style: AppTheme.heading(24, color: AppTheme.gold)),
-        const SizedBox(height: 16),
-        ...sorted.asMap().entries.map((e) {
-          final i = e.key;
-          final p = e.value;
-          final isMe = p.name == widget.playerName;
-          return Container(
-            margin: const EdgeInsets.only(bottom: 6),
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-            decoration: BoxDecoration(
-              color: i == 0
-                  ? AppTheme.gold.withValues(alpha: 0.1)
-                  : isMe
-                      ? AppTheme.primary.withValues(alpha: 0.07)
-                      : AppTheme.surface,
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(
-                color: i == 0
-                    ? AppTheme.gold.withValues(alpha: 0.4)
-                    : isMe
-                        ? AppTheme.primary.withValues(alpha: 0.3)
-                        : AppTheme.cardBorder,
-              ),
-            ),
-            child: Row(children: [
-              Text(i == 0 ? '🥇' : i == 1 ? '🥈' : '🥉',
-                  style: const TextStyle(fontSize: 18)),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  p.name + (isMe ? ' (You)' : ''),
-                  style: AppTheme.body(14,
-                      color: i == 0
-                          ? AppTheme.gold
-                          : isMe
-                              ? AppTheme.primary
-                              : AppTheme.textPrimary,
-                      weight: i == 0 ? FontWeight.bold : FontWeight.normal),
-                ),
-              ),
-              Text('#${p.rank ?? i + 1}  •  ${p.wpm} wpm',
-                  style: AppTheme.body(12,
-                      color: i == 0
-                          ? AppTheme.gold
-                          : AppTheme.textSecondary)),
-            ]),
-          );
-        }),
-      ]),
-    );
-  }
-
-  Widget _buildTextDisplay() {
-    final text = widget.raceText;
-    // Show a window of characters around the cursor — avoids rebuilding
-    // thousands of spans for very long texts
-    final start = (_currentIndex - 60).clamp(0, text.length);
-    final end = (_currentIndex + 200).clamp(0, text.length);
-    final slice = text.substring(start, end);
-    final local = _currentIndex - start;
-
-    return RichText(
-      text: TextSpan(
-        children: List.generate(slice.length, (i) {
-          final char = slice[i];
-          Color color;
-          Color? bg;
-          if (i < local) {
-            color = AppTheme.success.withValues(alpha: 0.55);
-          } else if (i == local) {
-            color = _lastWasWrong ? AppTheme.error : AppTheme.textPrimary;
-            bg = _lastWasWrong
-                ? AppTheme.error.withValues(alpha: 0.2)
-                : AppTheme.primary.withValues(alpha: 0.2);
-          } else {
-            color = AppTheme.textPrimary;
-          }
-          return WidgetSpan(
-            child: Container(
-              padding: const EdgeInsets.symmetric(vertical: 1),
-              decoration: bg != null
-                  ? BoxDecoration(
-                      color: bg,
-                      borderRadius: BorderRadius.circular(3),
-                    )
-                  : null,
-              child: Text(char, style: AppTheme.mono(20, color: color)),
-            ),
-          );
-        }),
-      ),
-    );
-  }
-
-  // ── Right panel (leaderboard) ─────────────────────────────────────────
-  Widget _buildRightPanel() {
-    final sorted = _sortedPlayers;
-
+  Widget _player(int i, LanPlayer p, {bool compact = false}) {
+    final me = p.name == widget.playerName;
+    final lost = p.dnf || p.disconnected;
+    final most = _players.fold(1, (m, p) => p.wordsTyped > m ? p.wordsTyped : m);
     return Container(
-      width: 250,
+      padding: EdgeInsets.symmetric(horizontal: 10, vertical: compact ? 5 : 10),
       decoration: BoxDecoration(
-        color: AppTheme.surface,
-        border: const Border(left: BorderSide(color: AppTheme.cardBorder)),
+        color: me ? AppTheme.primaryLight : AppTheme.card,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(
+            color: me ? AppTheme.primaryDim : AppTheme.cardBorder),
       ),
-      padding: const EdgeInsets.all(16),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
-          Text(
-            'LIVE STANDINGS',
-            style: AppTheme.body(10, color: AppTheme.textSecondary)
-                .copyWith(letterSpacing: 2, fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(width: 8),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-            decoration: BoxDecoration(
-              color: AppTheme.primary.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(10),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(children: [
+            Expanded(
+              child: Text('${i + 1}. ${p.name}${me ? ' (you)' : ''}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTheme.body(13,
+                      weight: me ? FontWeight.w600 : FontWeight.normal)),
             ),
-            child: Text('${sorted.length}',
-                style: AppTheme.body(10, color: AppTheme.primary)),
-          ),
-        ]),
-        const SizedBox(height: 12),
-
-        if (sorted.isEmpty)
-          Expanded(
-            child: Center(
-              child: Text(
-                'Waiting for player\ndata...',
-                style: AppTheme.body(12, color: AppTheme.textMuted),
-                textAlign: TextAlign.center,
-              ),
-            ),
-          )
-        else
-          Expanded(
-            child: ListView.builder(
-              itemCount: sorted.length,
-              itemBuilder: (_, i) {
-                final p = sorted[i];
-                final isMe = p.name == widget.playerName;
-                return Container(
-                  margin: const EdgeInsets.only(bottom: 9),
-                  padding: const EdgeInsets.all(11),
-                  decoration: BoxDecoration(
-                    color: isMe
-                        ? AppTheme.primary.withValues(alpha: 0.08)
-                        : AppTheme.card,
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(
-                        color: isMe
-                            ? AppTheme.primary.withValues(alpha: 0.3)
-                            : AppTheme.cardBorder),
-                  ),
-                  child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(children: [
-                          Text('${i + 1}.',
-                              style: AppTheme.heading(12,
-                                  color: i == 0
-                                      ? AppTheme.gold
-                                      : AppTheme.textSecondary)),
-                          const SizedBox(width: 5),
-                          Expanded(
-                            child: Text(
-                              p.name + (isMe ? ' (You)' : ''),
-                              style: AppTheme.body(12,
-                                  color: isMe
-                                      ? AppTheme.primary
-                                      : AppTheme.textPrimary),
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                          Text(
-                            widget.timedMode
-                                ? '${p.wordsTyped}w'
-                                : '${p.wpm}wpm',
-                            style: AppTheme.body(10,
-                                color: AppTheme.textSecondary),
-                          ),
-                        ]),
-                        const SizedBox(height: 5),
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(3),
-                          child: LinearProgressIndicator(
-                            value: widget.timedMode
-                                ? (p.wordsTyped / 80).clamp(0.0, 1.0)
-                                : p.progress,
-                            backgroundColor: AppTheme.cardBorder,
-                            valueColor: AlwaysStoppedAnimation(
-                              p.finished
-                                  ? AppTheme.success
-                                  : isMe
-                                      ? AppTheme.primary
-                                      : AppTheme.gold,
-                            ),
-                            minHeight: 5,
-                          ),
-                        ),
-                        if (p.finished && !widget.timedMode)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 4),
-                            child: Row(children: [
-                              const Icon(Icons.flag,
-                                  color: AppTheme.success, size: 11),
-                              const SizedBox(width: 4),
-                              Text('Finished! #${p.rank ?? '?'}',
-                                  style: AppTheme.body(10,
-                                      color: AppTheme.success)),
-                            ]),
-                          ),
-                        if (p.dnf || p.disconnected)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 4),
-                            child: Row(children: [
-                              const Icon(Icons.link_off,
-                                  color: AppTheme.error, size: 11),
-                              const SizedBox(width: 4),
-                              Text('Disconnected / DNF',
-                                  style: AppTheme.body(10,
-                                      color: AppTheme.error)),
-                            ]),
-                          ),
-                      ]),
-                );
-              },
+            Text(
+                lost
+                    ? 'left'
+                    : _timed
+                        ? '${p.wordsTyped} words'
+                        : '${p.wpm} wpm',
+                style: AppTheme.body(12, color: AppTheme.textSecondary)),
+          ]),
+          const SizedBox(height: 5),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(2),
+            child: LinearProgressIndicator(
+              value: _timed ? p.wordsTyped / most : p.progress.clamp(0, 1),
+              minHeight: 4,
+              backgroundColor: AppTheme.cardBorder,
+              valueColor: AlwaysStoppedAnimation(
+                  p.finished ? AppTheme.success : AppTheme.primary),
             ),
           ),
-
-        const SizedBox(height: 8),
-        SizedBox(
-          width: double.infinity,
-          child: OutlinedButton(
-            style: OutlinedButton.styleFrom(
-              foregroundColor: AppTheme.textSecondary,
-              side: const BorderSide(color: AppTheme.cardBorder),
-            ),
-            onPressed: _leaveRace,
-            child: Text('Leave Race', style: AppTheme.body(13)),
-          ),
-        ),
-      ]),
+        ],
+      ),
     );
   }
-}
-
-// ── Small widgets ─────────────────────────────────────────────────────────
-class _Pill extends StatelessWidget {
-  final String label, value;
-  final Color color;
-  const _Pill(this.label, this.value, this.color);
-  @override
-  Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-        decoration: BoxDecoration(
-          color: color.withValues(alpha: 0.1),
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: color.withValues(alpha: 0.3)),
-        ),
-        child: Text('$label: $value', style: AppTheme.body(11, color: color)),
-      );
-}
-
-class _ModeBadge extends StatelessWidget {
-  final bool timed;
-  const _ModeBadge({required this.timed});
-  @override
-  Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-        decoration: BoxDecoration(
-          color: timed
-              ? AppTheme.gold.withValues(alpha: 0.15)
-              : AppTheme.primary.withValues(alpha: 0.12),
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          Icon(
-            timed ? Icons.timer_rounded : Icons.flag_rounded,
-            color: timed ? AppTheme.gold : AppTheme.primary,
-            size: 12,
-          ),
-          const SizedBox(width: 4),
-          Text(
-            timed ? 'TIMED' : 'RACE',
-            style: AppTheme.body(10,
-                color: timed ? AppTheme.gold : AppTheme.primary,
-                weight: FontWeight.bold),
-          ),
-        ]),
-      );
 }

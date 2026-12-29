@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart' show IconData, Icons;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'profile_service.dart';
 
@@ -6,7 +7,7 @@ class Achievement {
   final String id;
   final String title;
   final String description;
-  final String icon;
+  final IconData icon;
   final String category; // 'speed' | 'accuracy' | 'progress' | 'dedication'
 
   const Achievement({
@@ -20,43 +21,43 @@ class Achievement {
 
 // ── All Achievements ───────────────────────────────────────────────────────
 const List<Achievement> allAchievements = [
-  // 🚀 Speed
-  Achievement(id: 'wpm_10',  title: 'Slow Start',         description: 'Reach 10 WPM',                           icon: '🐢',   category: 'speed'),
-  Achievement(id: 'wpm_20',  title: 'Getting There',       description: 'Reach 20 WPM',                           icon: '🚶',   category: 'speed'),
-  Achievement(id: 'wpm_30',  title: 'Decent Typist',       description: 'Reach 30 WPM',                           icon: '🏃',   category: 'speed'),
-  Achievement(id: 'wpm_40',  title: 'Fast Fingers',        description: 'Reach 40 WPM',                           icon: '💨',   category: 'speed'),
-  Achievement(id: 'wpm_50',  title: 'Half Century',        description: 'Reach 50 WPM',                           icon: '⚡',   category: 'speed'),
-  Achievement(id: 'wpm_60',  title: 'Speed Demon',         description: 'Reach 60 WPM',                           icon: '🔥',   category: 'speed'),
-  Achievement(id: 'wpm_80',  title: 'Lightning Hands',     description: 'Reach 80 WPM',                           icon: '⚡🔥', category: 'speed'),
-  Achievement(id: 'wpm_100', title: 'Century Club',        description: 'Reach 100 WPM',                          icon: '💯',   category: 'speed'),
+  // Speed
+  Achievement(id: 'wpm_10', title: 'First Steps', description: 'Reach 10 WPM', icon: Icons.directions_walk_rounded, category: 'speed'),
+  Achievement(id: 'wpm_20', title: 'Finding Rhythm', description: 'Reach 20 WPM', icon: Icons.directions_run_rounded, category: 'speed'),
+  Achievement(id: 'wpm_30', title: 'Steady Typist', description: 'Reach 30 WPM', icon: Icons.trending_up_rounded, category: 'speed'),
+  Achievement(id: 'wpm_40', title: 'Fluent', description: 'Reach 40 WPM', icon: Icons.speed_rounded, category: 'speed'),
+  Achievement(id: 'wpm_50', title: 'Above Average', description: 'Reach 50 WPM', icon: Icons.bolt_rounded, category: 'speed'),
+  Achievement(id: 'wpm_60', title: 'Professional Pace', description: 'Reach 60 WPM', icon: Icons.work_outline_rounded, category: 'speed'),
+  Achievement(id: 'wpm_80', title: 'Expert', description: 'Reach 80 WPM', icon: Icons.rocket_launch_outlined, category: 'speed'),
+  Achievement(id: 'wpm_100', title: 'Century', description: 'Reach 100 WPM', icon: Icons.military_tech_outlined, category: 'speed'),
 
-  // 🎯 Accuracy
-  Achievement(id: 'acc_90',       title: 'Sharp Eyes',    description: 'Complete a session at 90%+ accuracy',    icon: '👁️',  category: 'accuracy'),
-  Achievement(id: 'acc_95',       title: 'Near Perfect',  description: 'Complete a session at 95%+ accuracy',    icon: '🎯',   category: 'accuracy'),
-  Achievement(id: 'acc_100',      title: 'Perfect Round', description: 'Complete a session with 100% accuracy',  icon: '💎',   category: 'accuracy'),
-  Achievement(id: 'acc_streak_5', title: 'Consistent',    description: '5 sessions in a row above 90% accuracy', icon: '📈',   category: 'accuracy'),
+  // Accuracy
+  Achievement(id: 'acc_90', title: 'Careful', description: 'Complete a session at 90%+ accuracy', icon: Icons.visibility_outlined, category: 'accuracy'),
+  Achievement(id: 'acc_95', title: 'Precise', description: 'Complete a session at 95%+ accuracy', icon: Icons.gps_fixed_rounded, category: 'accuracy'),
+  Achievement(id: 'acc_100', title: 'Flawless', description: 'Complete a session with 100% accuracy', icon: Icons.diamond_outlined, category: 'accuracy'),
+  Achievement(id: 'acc_streak_5', title: 'Consistent', description: '5 sessions in a row above 90% accuracy', icon: Icons.show_chart_rounded, category: 'accuracy'),
 
-  // 📈 Progress
-  Achievement(id: 'levels_10',   title: 'Level Up',        description: 'Complete 10 solo levels',                        icon: '🔟', category: 'progress'),
-  Achievement(id: 'levels_50',   title: 'Halfway Hero',    description: 'Complete 50 solo levels',                        icon: '🌟', category: 'progress'),
-  Achievement(id: 'levels_100',  title: 'Level Master',    description: 'Complete all 100 solo levels in one difficulty',  icon: '👑', category: 'progress'),
-  Achievement(id: 'lesson_1',    title: 'First Lesson',    description: 'Complete your first lesson',                     icon: '📚', category: 'progress'),
-  Achievement(id: 'lesson_all',  title: 'Scholar',         description: 'Complete all lessons',                           icon: '🎓', category: 'progress'),
-  Achievement(id: 'timed_first', title: 'Race the Clock',  description: 'Complete a timed challenge',                     icon: '⏱️', category: 'progress'),
-  Achievement(id: 'custom_first',title: 'Your Words',      description: 'Practice with custom text',                      icon: '✏️', category: 'progress'),
-  Achievement(id: 'lan_first',   title: 'Racer',           description: 'Finish a LAN race',                              icon: '🏁', category: 'progress'),
-  Achievement(id: 'lan_win',     title: 'Champion',        description: 'Win a LAN race',                                 icon: '🏆', category: 'progress'),
+  // Progress
+  Achievement(id: 'levels_10', title: 'Ten Levels', description: 'Complete 10 solo levels', icon: Icons.looks_one_outlined, category: 'progress'),
+  Achievement(id: 'levels_50', title: 'Fifty Levels', description: 'Complete 50 solo levels', icon: Icons.stacked_bar_chart_rounded, category: 'progress'),
+  Achievement(id: 'levels_100', title: 'Difficulty Complete', description: 'Complete all 100 solo levels in one difficulty', icon: Icons.workspace_premium_outlined, category: 'progress'),
+  Achievement(id: 'lesson_1', title: 'First Lesson', description: 'Complete your first lesson', icon: Icons.menu_book_outlined, category: 'progress'),
+  Achievement(id: 'lesson_all', title: 'Course Graduate', description: 'Complete all lessons', icon: Icons.school_outlined, category: 'progress'),
+  Achievement(id: 'timed_first', title: 'On the Clock', description: 'Complete a timed challenge', icon: Icons.timer_outlined, category: 'progress'),
+  Achievement(id: 'custom_first', title: 'Your Own Words', description: 'Practice with custom text', icon: Icons.edit_outlined, category: 'progress'),
+  Achievement(id: 'lan_first', title: 'Race Finisher', description: 'Finish a LAN race', icon: Icons.flag_outlined, category: 'progress'),
+  Achievement(id: 'lan_win', title: 'Race Winner', description: 'Win a LAN race', icon: Icons.emoji_events_outlined, category: 'progress'),
 
-  // 💪 Dedication
-  Achievement(id: 'sessions_5',   title: 'Getting Serious',   description: 'Complete 5 practice sessions',     icon: '✊',  category: 'dedication'),
-  Achievement(id: 'sessions_25',  title: 'Dedicated',         description: 'Complete 25 practice sessions',    icon: '💪',  category: 'dedication'),
-  Achievement(id: 'sessions_100', title: 'True Practitioner', description: 'Complete 100 practice sessions',   icon: '🧘',  category: 'dedication'),
-  Achievement(id: 'words_100',    title: 'Word Starter',      description: 'Type 100 words total',             icon: '📝',  category: 'dedication'),
-  Achievement(id: 'words_1000',   title: 'Word Writer',       description: 'Type 1,000 words total',           icon: '📖',  category: 'dedication'),
-  Achievement(id: 'words_10000',  title: 'Word Master',       description: 'Type 10,000 words total',          icon: '📜',  category: 'dedication'),
-  Achievement(id: 'time_30min',   title: 'Half Hour Hero',    description: 'Practice for 30 minutes total',    icon: '⏰',  category: 'dedication'),
-  Achievement(id: 'time_1hr',     title: '1 Hour Typist',     description: 'Practice for 1 hour total',        icon: '🕐',  category: 'dedication'),
-  Achievement(id: 'time_5hr',     title: '5 Hour Legend',     description: 'Practice for 5 hours total',       icon: '🌙',  category: 'dedication'),
+  // Dedication
+  Achievement(id: 'sessions_5', title: 'Regular', description: 'Complete 5 practice sessions', icon: Icons.event_available_outlined, category: 'dedication'),
+  Achievement(id: 'sessions_25', title: 'Dedicated', description: 'Complete 25 practice sessions', icon: Icons.event_repeat_outlined, category: 'dedication'),
+  Achievement(id: 'sessions_100', title: 'Committed', description: 'Complete 100 practice sessions', icon: Icons.verified_outlined, category: 'dedication'),
+  Achievement(id: 'words_100', title: '100 Words', description: 'Type 100 words total', icon: Icons.notes_rounded, category: 'dedication'),
+  Achievement(id: 'words_1000', title: '1,000 Words', description: 'Type 1,000 words total', icon: Icons.article_outlined, category: 'dedication'),
+  Achievement(id: 'words_10000', title: '10,000 Words', description: 'Type 10,000 words total', icon: Icons.library_books_outlined, category: 'dedication'),
+  Achievement(id: 'time_30min', title: '30 Minutes', description: 'Practice for 30 minutes total', icon: Icons.schedule_rounded, category: 'dedication'),
+  Achievement(id: 'time_1hr', title: 'One Hour', description: 'Practice for 1 hour total', icon: Icons.hourglass_bottom_rounded, category: 'dedication'),
+  Achievement(id: 'time_5hr', title: 'Five Hours', description: 'Practice for 5 hours total', icon: Icons.history_rounded, category: 'dedication'),
 ];
 
 // O(1) lookup map — built once at startup from the list above.

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import '../../theme/app_theme.dart';
+import '../../widgets/app_scaffold.dart';
 import 'host_screen.dart';
 import 'join_screen.dart';
 
@@ -10,19 +11,7 @@ class LanMenuScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        backgroundColor: AppTheme.surface,
-        elevation: 0,
-        title: Text('LAN RACE', style: AppTheme.heading(16, color: AppTheme.gold)),
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios, color: AppTheme.primary),
-          onPressed: () => Navigator.pop(context),
-        ),
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(1),
-          child: Container(height: 1, color: AppTheme.cardBorder),
-        ),
-      ),
+      appBar: const PageBar('LAN race'),
       body: Stack(
         children: [
           // Static background — shouldRepaint returns false, painted once
@@ -31,10 +20,10 @@ class LanMenuScreen extends StatelessWidget {
             child: LayoutBuilder(
               builder: (context, constraints) {
                 return SingleChildScrollView(
-                  padding: const EdgeInsets.all(32),
+                  padding: const EdgeInsets.all(20),
                   child: ConstrainedBox(
                     constraints: BoxConstraints(
-                      minHeight: constraints.maxHeight - 64,
+                      minHeight: constraints.maxHeight - 40,
                     ),
                     child: Center(
                       child: kIsWeb
@@ -66,14 +55,14 @@ class LanMenuScreen extends StatelessWidget {
           child: const Icon(Icons.lan, color: AppTheme.gold, size: 40),
         ),
         const SizedBox(height: 20),
-        Text('LAN RACE MODE', style: AppTheme.heading(28, color: AppTheme.gold)),
+        Text('Race on your local network', textAlign: TextAlign.center, style: AppTheme.heading(24)),
         const SizedBox(height: 12),
         Text(
-          'Connect your computers on the same school network.\nNo internet required — just your school\'s WiFi or LAN cable.',
+          'Play against others on the same Wi-Fi or wired network. No internet connection is needed.',
           style: AppTheme.body(15, color: AppTheme.textSecondary),
           textAlign: TextAlign.center,
         ),
-        const SizedBox(height: 48),
+        const SizedBox(height: 28),
 
         Container(
           constraints: const BoxConstraints(maxWidth: 600),
@@ -92,21 +81,23 @@ class LanMenuScreen extends StatelessWidget {
                     .copyWith(letterSpacing: 2),
               ),
               const SizedBox(height: 14),
-              const _HowToStep(number: '1', text: 'One student clicks HOST and shares their IP address with classmates'),
-              const _HowToStep(number: '2', text: 'Other students click JOIN and enter the host\'s IP address'),
-              const _HowToStep(number: '3', text: 'When everyone is ready, the host clicks START RACE'),
-              const _HowToStep(number: '4', text: 'Everyone types the same text — watch live progress bars!'),
+              const _HowToStep(number: '1', text: 'One student hosts a race and shares their IP address with classmates'),
+              const _HowToStep(number: '2', text: 'Other students join and enter the host\'s IP address'),
+              const _HowToStep(number: '3', text: 'When everyone is ready, the host starts the race'),
+              const _HowToStep(number: '4', text: 'Everyone types the same text, with everyone\'s progress shown live'),
             ],
           ),
         ),
         const SizedBox(height: 32),
 
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
+        Wrap(
+          alignment: WrapAlignment.center,
+          spacing: 20,
+          runSpacing: 14,
           children: [
             _LanActionButton(
               icon: Icons.dns_outlined,
-              label: 'HOST GAME',
+              label: 'Host a race',
               subtitle: 'Create a room for your class',
               color: AppTheme.gold,
               onTap: () => Navigator.push(
@@ -114,10 +105,9 @@ class LanMenuScreen extends StatelessWidget {
                 MaterialPageRoute(builder: (_) => const HostScreen()),
               ),
             ),
-            const SizedBox(width: 20),
             _LanActionButton(
               icon: Icons.wifi_outlined,
-              label: 'JOIN GAME',
+              label: 'Join a race',
               subtitle: 'Enter the host\'s IP address',
               color: AppTheme.primary,
               onTap: () => Navigator.push(
@@ -137,8 +127,9 @@ class LanMenuScreen extends StatelessWidget {
       children: [
         const Icon(Icons.info_outline, color: AppTheme.gold, size: 60),
         const SizedBox(height: 20),
-        Text('LAN Race Requires Windows App',
-            style: AppTheme.heading(22, color: AppTheme.gold)),
+        Text('LAN race needs the installed app',
+            textAlign: TextAlign.center,
+            style: AppTheme.heading(20)),
         const SizedBox(height: 12),
         Container(
           constraints: const BoxConstraints(maxWidth: 500),
@@ -149,7 +140,7 @@ class LanMenuScreen extends StatelessWidget {
             border: Border.all(color: AppTheme.gold.withValues(alpha: 0.3)),
           ),
           child: Text(
-            'The LAN race feature uses direct socket connections between computers, which is only available in the Windows desktop app.\n\nPlease use the Windows version of TypingQuest for LAN multiplayer.',
+            'Racing over a local network needs a direct connection between devices, which web browsers do not allow. Install the Windows or Android version of TypingQuest to race.',
             style: AppTheme.body(15, color: AppTheme.textSecondary),
             textAlign: TextAlign.center,
           ),

@@ -3,7 +3,7 @@ import '../../theme/app_theme.dart';
 import '../../services/profile_service.dart';
 import '../../services/sound_service.dart';
 import '../../services/achievements_service.dart';
-import '../../widgets/achievement_toast.dart';
+import '../../widgets/profile_avatar.dart';
 import '../solo/difficulty_screen.dart';
 import '../lan/lan_menu_screen.dart';
 import '../lessons/lessons_home_screen.dart';
@@ -13,7 +13,8 @@ import '../stats/stats_screen.dart';
 import '../achievements/achievements_screen.dart';
 import '../profile/profile_select_screen.dart';
 import '../fun/fun_hub_screen.dart';
-import 'falling_words_game.dart';
+import '../fun/arcade/arcade_screen.dart';
+import '../fun/arcade/catalog.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -24,17 +25,6 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey();
-
-  @override
-  void initState() {
-    super.initState();
-    AchievementsService().onUnlock = (ach) {
-      if (mounted) {
-        SoundService().playAchievement();
-        showAchievementToast(context, ach);
-      }
-    };
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -64,23 +54,18 @@ class _HomeScreenState extends State<HomeScreen> {
                 style: AppTheme.heading(14, color: AppTheme.primary)),
           ),
           const SizedBox(width: 10),
-          Text('TypingQuest',
-              style: AppTheme.heading(17, color: AppTheme.textPrimary)),
+          Flexible(
+            child: Text('TypingQuest',
+                overflow: TextOverflow.ellipsis,
+                style: AppTheme.heading(17, color: AppTheme.textPrimary)),
+          ),
         ]),
         actions: [
           if (profile != null)
             Padding(
               padding: const EdgeInsets.only(right: 4),
               child: GestureDetector(
-                onTap: () async {
-                  final switched = await Navigator.push<bool>(
-                    context,
-                    MaterialPageRoute(
-                        builder: (_) =>
-                            const ProfileSelectScreen(switchMode: true)),
-                  );
-                  if (switched == true && mounted) setState(() {});
-                },
+                onTap: _switchProfile,
                 child: Container(
                   margin:  const EdgeInsets.symmetric(vertical: 8),
                   padding: const EdgeInsets.symmetric(
@@ -97,14 +82,16 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                   ),
                   child: Row(children: [
-                    Text(profile.avatar,
-                        style: const TextStyle(fontSize: 16)),
+                    ProfileService().isGuest
+                        ? const Icon(Icons.person_outline_rounded,
+                            size: 18, color: AppTheme.textSecondary)
+                        : ProfileAvatar(profile, size: 22),
                     const SizedBox(width: 5),
                     Text(
                       ProfileService().isGuest ? 'Guest' : profile.name,
                       style: AppTheme.body(12,
                           color: ProfileService().isGuest
-                              ? AppTheme.error
+                              ? AppTheme.textPrimary
                               : AppTheme.textSecondary),
                     ),
                   ]),
@@ -136,10 +123,21 @@ class _HomeScreenState extends State<HomeScreen> {
               );
               if (created == true && mounted) setState(() {});
             }),
-          const Expanded(child: FallingWordsGame()),
+          Expanded(
+            child: ArcadeScreen(wordRainSpec, embedded: true),
+          ),
         ],
       ),
     );
+  }
+
+  Future<void> _switchProfile() async {
+    final switched = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(
+          builder: (_) => const ProfileSelectScreen(switchMode: true)),
+    );
+    if (switched == true && mounted) setState(() {});
   }
 
   // ── Drawer ───────────────────────────────────────────────────────────────
@@ -188,7 +186,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 if (profile != null && !ProfileService().isGuest) ...[
                   const SizedBox(height: 4),
                   Text(
-                    '${profile.avatar}  ${profile.name}  ·  ${profile.className}',
+                    '${profile.name}  ·  ${profile.className}',
                     style: AppTheme.body(13,
                         color: AppTheme.textSecondary),
                   ),
@@ -236,7 +234,7 @@ class _HomeScreenState extends State<HomeScreen> {
               children: [
                 _DrawerSection('PRACTICE'),
                 _DrawerItem(icon: Icons.grid_view_rounded,     label: 'Solo Practice',   subtitle: '300 levels',           color: AppTheme.primary,          onTap: () { Navigator.pop(context); Navigator.push(context, MaterialPageRoute(builder: (_) => const DifficultyScreen())); }),
-                _DrawerItem(icon: Icons.timer_outlined,        label: 'Timed Challenge', subtitle: '1 · 2 · 5 minutes',    color: AppTheme.gold,              onTap: () { Navigator.pop(context); Navigator.push(context, MaterialPageRoute(builder: (_) => const TimedChallengeScreen())); }),
+                _DrawerItem(icon: Icons.timer_outlined,        label: 'Timed test', subtitle: '15 seconds to 5 minutes',    color: AppTheme.gold,              onTap: () { Navigator.pop(context); Navigator.push(context, MaterialPageRoute(builder: (_) => const TimedChallengeScreen())); }),
                 _DrawerItem(icon: Icons.school_outlined,       label: 'Lessons',         subtitle: '6 courses',            color: AppTheme.success,           onTap: () { Navigator.pop(context); Navigator.push(context, MaterialPageRoute(builder: (_) => const LessonsHomeScreen())); }),
                 _DrawerItem(icon: Icons.edit_outlined,         label: 'Custom Text',     subtitle: 'Your own text',        color: AppTheme.lavender,          onTap: () { Navigator.pop(context); Navigator.push(context, MaterialPageRoute(builder: (_) => const CustomTextScreen())); }),
 
@@ -245,26 +243,20 @@ class _HomeScreenState extends State<HomeScreen> {
                 _DrawerItem(icon: Icons.lan_outlined,          label: 'LAN Race',        subtitle: 'School network',       color: const Color(0xFFFF6B35),    onTap: () { Navigator.pop(context); Navigator.push(context, MaterialPageRoute(builder: (_) => const LanMenuScreen())); }),
 
                 const Divider(height: 24, indent: 16, endIndent: 16),
-                _DrawerSection('LEARN WITH FUN'),
-                _DrawerItem(icon: Icons.sports_esports_rounded, label: 'Game Hub',       subtitle: 'Space Shooter + more', color: const Color(0xFF00E5FF),    onTap: () { Navigator.pop(context); Navigator.push(context, MaterialPageRoute(builder: (_) => const FunHubScreen())); }),
+                _DrawerSection('GAMES'),
+                _DrawerItem(icon: Icons.sports_esports_rounded, label: 'Games',          subtitle: '8 typing games', color: const Color(0xFF00E5FF),    onTap: () { Navigator.pop(context); Navigator.push(context, MaterialPageRoute(builder: (_) => const FunHubScreen())); }),
 
                 const Divider(height: 24, indent: 16, endIndent: 16),
-                _DrawerSection('MY PROGRESS'),
+                _DrawerSection('PROGRESS'),
                 _DrawerItem(icon: Icons.bar_chart_rounded,     label: 'Stats',           subtitle: 'WPM history',          color: const Color(0xFF4FC3F7),    onTap: () { Navigator.pop(context); Navigator.push(context, MaterialPageRoute(builder: (_) => const StatsScreen())); }),
                 _DrawerItem(icon: Icons.emoji_events_outlined, label: 'Achievements',    subtitle: '${AchievementsService().totalUnlocked}/${AchievementsService().total} unlocked', color: AppTheme.gold, onTap: () { Navigator.pop(context); Navigator.push(context, MaterialPageRoute(builder: (_) => const AchievementsScreen())); }),
 
                 const Divider(height: 24, indent: 16, endIndent: 16),
-                _DrawerItem(icon: Icons.people_outline,        label: 'Switch Profile',  subtitle: 'Change student',       color: AppTheme.lavender,          onTap: () { Navigator.pop(context); Navigator.push(context, MaterialPageRoute(builder: (_) => const ProfileSelectScreen(switchMode: true))); }),
+                _DrawerItem(icon: Icons.people_outline,        label: 'Switch Profile',  subtitle: 'Change student',       color: AppTheme.lavender,          onTap: () { Navigator.pop(context); _switchProfile(); }),
               ],
             ),
           ),
 
-          Container(
-            padding: const EdgeInsets.all(16),
-            child: Text('Learn with fun 😎',
-                style:     AppTheme.body(11, color: AppTheme.textMuted),
-                textAlign: TextAlign.center),
-          ),
         ]),
       ),
     );
@@ -355,8 +347,6 @@ class _DrawerItemState extends State<_DrawerItem> {
                           color: AppTheme.textSecondary)),
                 ]),
               ),
-              const Icon(Icons.arrow_forward_ios,
-                  color: AppTheme.textMuted, size: 13),
             ]),
           ),
         ),
@@ -415,8 +405,7 @@ class _SettingsSheetState extends State<_SettingsSheet> {
                   border:       Border.all(color: AppTheme.cardBorder),
                 ),
                 child: Row(children: [
-                  Text(profile.avatar,
-                      style: const TextStyle(fontSize: 28)),
+                  ProfileAvatar(profile, size: 40),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(
@@ -505,11 +494,12 @@ class _GuestBanner extends StatelessWidget {
       ),
       child: Row(
         children: [
-          const Text('👤', style: TextStyle(fontSize: 15)),
+          const Icon(Icons.info_outline_rounded,
+              size: 17, color: AppTheme.textSecondary),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
-              "Browsing as Guest — progress won't be saved",
+              'You are browsing as a guest',
               style: AppTheme.body(12, color: AppTheme.textSecondary),
             ),
           ),
@@ -589,8 +579,6 @@ class _SettingRow extends StatelessWidget {
                       color: AppTheme.textSecondary)),
             ]),
           ),
-          // Fixed: `?trailing` was invalid Dart syntax — replaced with a
-          // proper null-check guard.
           ?trailing,
         ]),
       );

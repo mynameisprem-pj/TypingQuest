@@ -3,13 +3,9 @@ import '../../theme/app_theme.dart';
 import '../../services/profile_service.dart';
 import '../../services/stats_service.dart';
 import '../../services/progress_service.dart';
+import '../../widgets/profile_avatar.dart';
 import '../home/home_screen.dart';
 
-const List<String> _kAvatars = [
-  '🧑','👦','👧','🧒','👨','👩','🧑‍💻','👨‍🎓','👩‍🎓',
-  '🦁','🐯','🐼','🦊','🐻','🐸','🐧','🦄','🐉',
-  '⚡','🌟','🎯','🚀','🎮','🏆','🎨','🎵','📚',
-];
 const List<String> _kClasses = [
   'Class 6','Class 7','Class 8','Class 9','Class 10','Teacher','Other',
 ];
@@ -32,7 +28,7 @@ class _ProfileSelectScreenState extends State<ProfileSelectScreen> {
   _Mode _mode       = _Mode.list;
 
   final _nameCtrl      = TextEditingController();
-  String _selectedAvatar = '🧑';
+  String _selectedAvatar = 'c0';
   String _selectedClass  = 'Class 8';
   UserProfile? _editTarget;
 
@@ -80,7 +76,7 @@ class _ProfileSelectScreenState extends State<ProfileSelectScreen> {
 
   void _openCreate() {
     _nameCtrl.clear();
-    _selectedAvatar = '🧑';
+    _selectedAvatar = 'c0';
     _selectedClass  = 'Class 8';
     _editTarget     = null;
     setState(() => _mode = _Mode.create);
@@ -98,7 +94,7 @@ class _ProfileSelectScreenState extends State<ProfileSelectScreen> {
   void _openEdit(UserProfile p) {
     _editTarget     = p;
     _nameCtrl.text  = p.name;
-    _selectedAvatar = p.avatar;
+    _selectedAvatar = 'c${ProfileAvatar.colorIndex(p)}';
     _selectedClass  = p.className;
     setState(() => _mode = _Mode.edit);
   }
@@ -168,7 +164,7 @@ class _ProfileSelectScreenState extends State<ProfileSelectScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.transparent,
+      backgroundColor: AppTheme.background,
       body: Stack(
         children: [
           const _CalmBg(),
@@ -209,7 +205,7 @@ class _ProfileSelectScreenState extends State<ProfileSelectScreen> {
 
             Align(
               alignment: Alignment.centerLeft,
-              child: Text('WHO IS PLAYING?',
+              child: Text('CHOOSE A PROFILE',
                   style: AppTheme.body(10, color: AppTheme.textMuted)
                       .copyWith(
                           letterSpacing:  2,
@@ -314,58 +310,35 @@ class _ProfileSelectScreenState extends State<ProfileSelectScreen> {
             const SizedBox(height: 4),
             Text(
               isEdit
-                  ? 'Update your name, avatar or class.'
+                  ? 'Update your name, colour or class.'
                   : 'Progress is saved separately per profile.',
               style: AppTheme.body(13, color: AppTheme.textSecondary),
             ),
             const SizedBox(height: 26),
 
             // ── Avatar ────────────────────────────────────────────────
-            _Label('AVATAR'),
+            _Label('COLOUR'),
             const SizedBox(height: 10),
-            Wrap(
-              spacing: 8, runSpacing: 8,
-              children: _kAvatars.map((avatar) {
-                final isSelected = _selectedAvatar == avatar;
-
-                // Only the selected avatar item needs AnimatedContainer.
-                // The 26 non-selected items are plain Containers, saving
-                // 26 animation objects being evaluated on every tap.
-                if (isSelected) {
-                  return GestureDetector(
-                    onTap: () => setState(() => _selectedAvatar = avatar),
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 140),
-                      width: 46, height: 46,
+            Wrap(spacing: 10, runSpacing: 10, children: [
+              for (final (i, color) in ProfileAvatar.colors.indexed)
+                Semantics(
+                  button: true,
+                  selected: _selectedAvatar == 'c$i',
+                  label: 'Colour ${i + 1}',
+                  child: InkResponse(
+                    onTap: () => setState(() => _selectedAvatar = 'c$i'),
+                    child: Container(
+                      width: 40, height: 40,
                       decoration: BoxDecoration(
-                        color:        AppTheme.primaryLight,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                            color: AppTheme.primary, width: 2),
-                      ),
-                      child: Center(
-                          child: Text(avatar,
-                              style: const TextStyle(fontSize: 22))),
+                          color: color, shape: BoxShape.circle),
+                      child: _selectedAvatar == 'c$i'
+                          ? const Icon(Icons.check_rounded,
+                              color: Colors.white, size: 20)
+                          : null,
                     ),
-                  );
-                }
-
-                return GestureDetector(
-                  onTap: () => setState(() => _selectedAvatar = avatar),
-                  child: Container(
-                    width: 46, height: 46,
-                    decoration: BoxDecoration(
-                      color:        AppTheme.background,
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: AppTheme.cardBorder),
-                    ),
-                    child: Center(
-                        child: Text(avatar,
-                            style: const TextStyle(fontSize: 22))),
                   ),
-                );
-              }).toList(),
-            ),
+                ),
+            ]),
             const SizedBox(height: 22),
 
             // ── Name ──────────────────────────────────────────────────
@@ -378,9 +351,11 @@ class _ProfileSelectScreenState extends State<ProfileSelectScreen> {
               decoration: InputDecoration(
                 hintText: 'Enter your name',
                 prefixIcon: Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: Text(_selectedAvatar,
-                      style: const TextStyle(fontSize: 20)),
+                  padding: const EdgeInsets.all(8),
+                  child: InitialsBadge(
+                      ProfileAvatar.initials(_nameCtrl.text),
+                      ProfileAvatar.colors[int.parse(_selectedAvatar[1])],
+                      size: 32),
                 ),
               ),
             ),
@@ -394,7 +369,6 @@ class _ProfileSelectScreenState extends State<ProfileSelectScreen> {
               children: _kClasses.map((cls) {
                 final isSelected = _selectedClass == cls;
 
-                // Same pattern as avatars — animate only the selected chip.
                 if (isSelected) {
                   return GestureDetector(
                     onTap: () => setState(() => _selectedClass = cls),
@@ -445,7 +419,7 @@ class _ProfileSelectScreenState extends State<ProfileSelectScreen> {
                         : Icons.person_add_outlined,
                     size: 18),
                 label: Text(
-                  isEdit ? 'Save Changes' : 'Create & Start',
+                  isEdit ? 'Save Changes' : 'Create profile',
                   style: AppTheme.body(15, weight: FontWeight.bold),
                 ),
                 style: ElevatedButton.styleFrom(
@@ -471,7 +445,7 @@ class _ProfileSelectScreenState extends State<ProfileSelectScreen> {
                   onPressed: _back,
                   child: Text(
                     ProfileService().isGuest
-                        ? 'Maybe Later'
+                        ? 'Not now'
                         : 'Cancel',
                     style: AppTheme.body(13,
                         color: AppTheme.textSecondary),
@@ -541,16 +515,18 @@ class _ProfileCardState extends State<_ProfileCard> {
                 padding: const EdgeInsets.symmetric(
                     horizontal: 18, vertical: 14),
                 child: Row(children: [
-                  Text(widget.profile.avatar,
-                      style: const TextStyle(fontSize: 34)),
+                  ProfileAvatar(widget.profile, size: 40),
                   const SizedBox(width: 14),
                   Expanded(
                     child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                       Row(children: [
-                        Text(widget.profile.name,
-                            style: AppTheme.heading(16)),
+                        Flexible(
+                          child: Text(widget.profile.name,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppTheme.heading(16)),
+                        ),
                         if (widget.isActive) ...[
                           const SizedBox(width: 8),
                           Container(
@@ -657,7 +633,7 @@ class _Label extends StatelessWidget {
       );
 }
 
-// ── Calm pastel background ─────────────────────────────────────────────────────
+// ── Background ─────────────────────────────────────────────────────
 class _CalmBg extends StatelessWidget {
   const _CalmBg();
   @override
@@ -675,27 +651,6 @@ class _CalmBg extends StatelessWidget {
           stops: [0.0, 0.55, 1.0],
         ),
       ),
-      child: Stack(children: [
-        Positioned(top: -50,   left: -50, child: _Blob(140, AppTheme.primary,  0.08)),
-        Positioned(top: 120,   right: -30, child: _Blob(100, AppTheme.success,  0.07)),
-        Positioned(bottom: 80, left: 30,   child: _Blob(90,  AppTheme.gold,     0.08)),
-        Positioned(bottom: -30,right: 50,  child: _Blob(130, AppTheme.lavender, 0.07)),
-      ]),
     );
   }
-}
-
-class _Blob extends StatelessWidget {
-  final double size, opacity;
-  final Color  color;
-  const _Blob(this.size, this.color, this.opacity);
-  @override
-  Widget build(BuildContext context) => Container(
-        width:  size,
-        height: size,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: color.withValues(alpha: opacity),
-        ),
-      );
 }

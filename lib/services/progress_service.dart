@@ -27,10 +27,18 @@ class ProgressService {
 
   Future<void> saveResult(Difficulty d, int level, LevelResult result) async {
     final prefs = await _getPrefs();
-    await prefs.setInt(   '${_key(d, level)}_wpm',              result.wpm);
-    await prefs.setDouble('${_key(d, level)}_acc',              result.accuracy);
-    await prefs.setInt(   '${_key(d, level)}_stars',            result.stars);
-    await prefs.setBool(  '${_key(d, level + 1)}_unlocked',     true);
+    final key = _key(d, level);
+    // Keep the best of each: replaying a level must never lower a score.
+    if (result.wpm > getBestWpm(d, level)) {
+      await prefs.setInt('${key}_wpm', result.wpm);
+    }
+    if (result.accuracy > getBestAccuracy(d, level)) {
+      await prefs.setDouble('${key}_acc', result.accuracy);
+    }
+    if (result.stars > getStars(d, level)) {
+      await prefs.setInt('${key}_stars', result.stars);
+    }
+    await prefs.setBool('${_key(d, level + 1)}_unlocked', true);
   }
 
   // ── Read ───────────────────────────────────────────────────────────────
@@ -48,6 +56,9 @@ class ProgressService {
 
   double getBestAccuracy(Difficulty d, int level) =>
       _prefs?.getDouble('${_key(d, level)}_acc') ?? 0.0;
+
+  int completedLevels(Difficulty d) =>
+      [for (var i = 1; i <= 100; i++) i].where((i) => getStars(d, i) > 0).length;
 
   int getTotalStars(Difficulty d) {
     int total = 0;

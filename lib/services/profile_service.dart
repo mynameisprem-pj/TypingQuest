@@ -29,7 +29,7 @@ class UserProfile {
     id: j['id'] ?? '',
     name: j['name'] ?? 'Unknown',
     className: j['className'] ?? 'Other',
-    avatar: j['avatar'] ?? '🧑',
+    avatar: j['avatar'] ?? 'c0',
     createdAt: DateTime.fromMillisecondsSinceEpoch(j['createdAt'] ?? 0),
   );
 }
@@ -57,7 +57,7 @@ class ProfileService {
         id: 'guest',
         name: 'Guest',
         className: '',
-        avatar: '👤',
+        avatar: 'c7',
         createdAt: DateTime.now(),
       );
   }

@@ -1,6 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- LAN races use sockets, also in release builds. -->
+    <uses-permission android:name="android.permission.INTERNET"/>
     <application
-        android:label="typingquest"
+        android:label="TypingQuest"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity

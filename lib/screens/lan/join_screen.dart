@@ -96,10 +96,10 @@ class _JoinScreenState extends State<JoinScreen> {
       appBar: AppBar(
         backgroundColor: AppTheme.surface,
         elevation: 0,
-        title: Text('JOIN GAME',
-            style: AppTheme.heading(16, color: AppTheme.primary)),
+        title: Text('Join a race',
+            style: AppTheme.heading(16, weight: FontWeight.w600)),
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios, color: AppTheme.primary),
+          icon: const Icon(Icons.arrow_back_rounded, color: AppTheme.textPrimary),
           onPressed: () => Navigator.pop(context),
         ),
         bottom: PreferredSize(
@@ -108,10 +108,12 @@ class _JoinScreenState extends State<JoinScreen> {
         ),
       ),
       body: Center(
-        child: Container(
-          constraints: const BoxConstraints(maxWidth: 480),
-          padding: const EdgeInsets.all(32),
-          child: _connected ? _buildWaitingPanel() : _buildJoinPanel(),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 440),
+            child: _connected ? _buildWaitingPanel() : _buildJoinPanel(),
+          ),
         ),
       ),
     );
@@ -133,13 +135,11 @@ class _JoinScreenState extends State<JoinScreen> {
         const SizedBox(height: 32),
 
         Text(
-          'YOUR NAME',
+          'Your name',
           style: AppTheme.body(12, color: AppTheme.textSecondary)
-              .copyWith(letterSpacing: 2),
+              ,
         ),
         const SizedBox(height: 8),
-        // keyboardType and textCapitalization removed — keyboard-only app,
-        // these properties triggered on-screen keyboards on touch devices
         TextField(
           controller: _nameController,
           style: AppTheme.body(16),
@@ -148,14 +148,15 @@ class _JoinScreenState extends State<JoinScreen> {
         const SizedBox(height: 20),
 
         Text(
-          'HOST IP ADDRESS',
+          'Host IP address',
           style: AppTheme.body(12, color: AppTheme.textSecondary)
-              .copyWith(letterSpacing: 2),
+              ,
         ),
         const SizedBox(height: 8),
-        // keyboardType removed — no touch keyboard in this app
         TextField(
           controller: _ipController,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          onSubmitted: (_) => _connecting ? null : _connect(),
           style: AppTheme.mono(18),
           decoration: const InputDecoration(hintText: 'e.g. 192.168.1.5'),
         ),
@@ -175,12 +176,12 @@ class _JoinScreenState extends State<JoinScreen> {
                   )
                 : const Icon(Icons.login),
             label: Text(
-              _connecting ? 'Connecting...' : 'CONNECT & JOIN',
+              _connecting ? 'Connecting...' : 'Join',
               style: AppTheme.heading(14),
             ),
             style: ElevatedButton.styleFrom(
               backgroundColor: AppTheme.primary,
-              foregroundColor: AppTheme.background,
+              foregroundColor: Colors.white,
               padding: const EdgeInsets.symmetric(vertical: 16),
             ),
             onPressed: _connecting ? null : _connect,
@@ -196,7 +197,7 @@ class _JoinScreenState extends State<JoinScreen> {
       children: [
         const Icon(Icons.check_circle_outline, color: AppTheme.success, size: 60),
         const SizedBox(height: 16),
-        Text('Connected!',
+        Text('Connected',
             style: AppTheme.heading(28, color: AppTheme.success)),
         const SizedBox(height: 8),
         Text(
@@ -217,9 +218,9 @@ class _JoinScreenState extends State<JoinScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'PLAYERS IN LOBBY',
+                'Players',
                 style: AppTheme.body(12, color: AppTheme.textSecondary)
-                    .copyWith(letterSpacing: 2),
+                    ,
               ),
               const SizedBox(height: 12),
               ..._players.map((p) => Padding(
@@ -235,7 +236,7 @@ class _JoinScreenState extends State<JoinScreen> {
                         Text(p.name, style: AppTheme.body(14)),
                         if (p.id == 'host') ...[
                           const SizedBox(width: 8),
-                          Text('(Host)',
+                          Text('Host',
                               style: AppTheme.body(12, color: AppTheme.gold)),
                         ],
                       ],
