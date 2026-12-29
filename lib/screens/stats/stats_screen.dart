@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import '../../theme/app_theme.dart';
 import '../../services/stats_service.dart';
 import '../../services/profile_service.dart';
+import '../../widgets/app_scaffold.dart';
+import '../../widgets/profile_avatar.dart';
 
 class StatsScreen extends StatefulWidget {
   const StatsScreen({super.key});
@@ -36,7 +38,7 @@ class _StatsScreenState extends State<StatsScreen> {
     _avgAccuracy = await stats.getAverageAccuracy();
     _weekData    = await stats.getLast7DaysWpm();
     _modeCounts  = await stats.getModeSessionCounts();
-    setState(() => _loading = false);
+    if (mounted) setState(() => _loading = false);
   }
 
   String _formatTime(int seconds) {
@@ -56,25 +58,12 @@ class _StatsScreenState extends State<StatsScreen> {
   Widget build(BuildContext context) {
     final profile = ProfileService().activeProfile;
     return Scaffold(
-      appBar: AppBar(
-        backgroundColor: AppTheme.surface,
-        elevation: 0,
-        title: Text('MY STATS',
-            style: AppTheme.heading(16, color: AppTheme.primary)),
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios, color: AppTheme.primary),
-          onPressed: () => Navigator.pop(context),
-        ),
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(1),
-          child: Container(height: 1, color: AppTheme.cardBorder),
-        ),
-      ),
+      appBar: const PageBar('Statistics'),
       body: _loading
           ? const Center(
               child: CircularProgressIndicator(color: AppTheme.primary))
           : SingleChildScrollView(
-              padding: const EdgeInsets.all(24),
+              padding: const EdgeInsets.all(18),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -82,38 +71,40 @@ class _StatsScreenState extends State<StatsScreen> {
                   const SizedBox(height: 24),
 
                   // Big 4 stats
-                  GridView.count(
-                    crossAxisCount: 2,
+                  GridView(
                     shrinkWrap:     true,
                     physics: const NeverScrollableScrollPhysics(),
-                    crossAxisSpacing: 14,
-                    mainAxisSpacing:  14,
-                    childAspectRatio: 1.8,
+                    gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                      maxCrossAxisExtent: 300,
+                      mainAxisExtent: 96,
+                      crossAxisSpacing: 14,
+                      mainAxisSpacing: 14,
+                    ),
                     children: [
-                      _BigStat(icon: '⚡', label: 'Best WPM',
+                      _BigStat(icon: Icons.speed_rounded, label: 'Best wpm',
                           value: '$_bestWpm',                                   color: AppTheme.primary),
-                      _BigStat(icon: '🎯', label: 'Avg Accuracy',
+                      _BigStat(icon: Icons.gps_fixed_rounded, label: 'Average accuracy',
                           value: '${_avgAccuracy.toStringAsFixed(1)}%',         color: AppTheme.gold),
-                      _BigStat(icon: '📝', label: 'Words Typed',
+                      _BigStat(icon: Icons.notes_rounded, label: 'Words typed',
                           value: _formatLargeNum(_totalWords),                  color: AppTheme.success),
-                      _BigStat(icon: '⏱️', label: 'Time Practiced',
+                      _BigStat(icon: Icons.schedule_rounded, label: 'Time practised',
                           value: _formatTime(_totalSeconds),                    color: const Color(0xFFCE93D8)),
                     ],
                   ),
                   const SizedBox(height: 24),
 
-                  _SectionHeader('7-DAY WPM TREND'),
+                  _SectionHeader('Average wpm, last 7 days'),
                   const SizedBox(height: 12),
                   _buildWeekChart(),
                   const SizedBox(height: 24),
 
-                  _SectionHeader('SESSION OVERVIEW'),
+                  _SectionHeader('Totals'),
                   const SizedBox(height: 12),
                   _buildSessionsOverview(),
                   const SizedBox(height: 24),
 
                   if (_modeCounts.isNotEmpty) ...[
-                    _SectionHeader('PRACTICE MODES'),
+                    _SectionHeader('Sessions by mode'),
                     const SizedBox(height: 12),
                     _buildModeBreakdown(),
                   ],
@@ -136,15 +127,15 @@ class _StatsScreenState extends State<StatsScreen> {
             color: AppTheme.primary.withValues(alpha: 0.3)),
       ),
       child: Row(children: [
-        Text(profile.avatar, style: const TextStyle(fontSize: 40)),
+        ProfileAvatar(profile, size: 48),
         const SizedBox(width: 16),
-        Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(profile.name, style: AppTheme.heading(20)),
           Text(profile.className,
               style: AppTheme.body(13, color: AppTheme.textSecondary)),
           Text('$_totalSessions sessions completed',
-              style: AppTheme.body(12, color: AppTheme.primary)),
-        ]),
+              style: AppTheme.body(12, color: AppTheme.textSecondary)),
+        ])),
       ]),
     );
   }
@@ -188,12 +179,12 @@ class _StatsScreenState extends State<StatsScreen> {
                   children: [
                     if (dayData.value > 0)
                       Text('${dayData.value.toInt()}',
-                          style: AppTheme.body(9, color: color)),
+                          style: AppTheme.body(11, color: AppTheme.textSecondary)),
                     const SizedBox(height: 3),
                     AnimatedContainer(
                       duration: Duration(milliseconds: 300 + i * 60),
                       curve:    Curves.easeOut,
-                      height:   (barH * 90).clamp(2.0, 90.0),
+                      height:   (barH * 80).clamp(2.0, 80.0),
                       decoration: BoxDecoration(
                         color: color,
                         borderRadius:
@@ -228,31 +219,40 @@ class _StatsScreenState extends State<StatsScreen> {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceAround,
         children: [
-          _SmallStat('Total Sessions',  '$_totalSessions',           AppTheme.primary),
+          Expanded(child: _SmallStat('Sessions',  '$_totalSessions',           AppTheme.primary)),
           Container(width: 1, height: 40, color: AppTheme.cardBorder),
-          _SmallStat('Words Typed',     _formatLargeNum(_totalWords), AppTheme.success),
+          Expanded(child: _SmallStat('Words typed',     _formatLargeNum(_totalWords), AppTheme.success)),
           Container(width: 1, height: 40, color: AppTheme.cardBorder),
-          _SmallStat('Time Practiced',  _formatTime(_totalSeconds),   const Color(0xFFCE93D8)),
+          Expanded(child: _SmallStat('Time practised',  _formatTime(_totalSeconds),   const Color(0xFFCE93D8))),
         ],
       ),
     );
   }
 
   Widget _buildModeBreakdown() {
-    const icons  = {'solo':'🎮','timed':'⏱️','lesson':'📚','custom':'✏️','lan':'🏁'};
+    const icons  = {
+      'solo':   Icons.grid_view_rounded,
+      'timed':  Icons.timer_outlined,
+      'lesson': Icons.school_outlined,
+      'custom': Icons.edit_outlined,
+      'lan':    Icons.lan_outlined,
+      'game':   Icons.sports_esports_outlined,
+    };
     const colors = {
       'solo':   AppTheme.primary,
       'timed':  AppTheme.gold,
       'lesson': AppTheme.success,
       'custom': Color(0xFFCE93D8),
       'lan':    Color(0xFFFF6B35),
+      'game':   Color(0xFF1098AD),
     };
     const names  = {
-      'solo':   'Solo Practice',
-      'timed':  'Timed Challenge',
+      'solo':   'Solo practice',
+      'timed':  'Timed test',
       'lesson': 'Lessons',
-      'custom': 'Custom Text',
-      'lan':    'LAN Race',
+      'custom': 'Custom text',
+      'lan':    'LAN race',
+      'game':   'Games',
     };
 
     final totalCount =
@@ -273,8 +273,7 @@ class _StatsScreenState extends State<StatsScreen> {
           return Padding(
             padding: const EdgeInsets.only(bottom: 12),
             child: Row(children: [
-              Text(icons[entry.key] ?? '🎮',
-                  style: const TextStyle(fontSize: 18)),
+              Icon(icons[entry.key] ?? Icons.keyboard_outlined, size: 20, color: color),
               const SizedBox(width: 10),
               Expanded(
                 child: Column(
@@ -318,13 +317,13 @@ class _SectionHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Text(
         text,
-        style: AppTheme.body(12, color: AppTheme.textSecondary)
-            .copyWith(letterSpacing: 2),
+        style: AppTheme.heading(15),
       );
 }
 
 class _BigStat extends StatelessWidget {
-  final String icon, label, value;
+  final IconData icon;
+  final String label, value;
   final Color  color;
   const _BigStat({
     required this.icon,
@@ -339,16 +338,24 @@ class _BigStat extends StatelessWidget {
         decoration: BoxDecoration(
           color:        AppTheme.card,
           borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: color.withValues(alpha: 0.25)),
+          border: Border.all(color: AppTheme.cardBorder),
         ),
         child: Row(children: [
-          Text(icon, style: const TextStyle(fontSize: 28)),
+          Icon(icon, size: 26, color: color),
           const SizedBox(width: 12),
-          Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(value, style: AppTheme.heading(22, color: color)),
-            Text(label,
-                style: AppTheme.body(11, color: AppTheme.textSecondary)),
-          ]),
+          Expanded(
+            child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(value, maxLines: 1, style: AppTheme.heading(22)),
+                  Text(label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style:
+                          AppTheme.body(12, color: AppTheme.textSecondary)),
+                ]),
+          ),
         ]),
       );
 }
@@ -360,9 +367,10 @@ class _SmallStat extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Column(children: [
-        Text(value, style: AppTheme.heading(20, color: color)),
+        Text(value, style: AppTheme.heading(18)),
         const SizedBox(height: 3),
         Text(label,
-            style: AppTheme.body(11, color: AppTheme.textSecondary)),
+            textAlign: TextAlign.center,
+            style: AppTheme.body(12, color: AppTheme.textSecondary)),
       ]);
 }

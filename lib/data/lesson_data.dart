@@ -1,3 +1,5 @@
+import 'package:flutter/material.dart' show IconData, Icons;
+
 // ── Lesson System Data ────────────────────────────────────────────────────
 //
 // STRUCTURE
@@ -50,7 +52,7 @@ class LessonCourse {
   final String id;
   final String title;
   final String description;
-  final String icon;
+  final IconData icon;
   final List<Lesson> lessons;
 
   const LessonCourse({
@@ -104,7 +106,7 @@ const LessonCourse _homeRowCourse = LessonCourse(
   description:
       'Every great typist starts here. Master A S D F G H J K L and build '
       'the muscle memory that makes all other keys easier.',
-  icon: '🏠',
+  icon: Icons.home_outlined,
   lessons: [
 
     // ── Lesson 1 ──────────────────────────────────────────────────────────
@@ -423,7 +425,7 @@ const LessonCourse _topRowCourse = LessonCourse(
   description:
       'Q W E R T Y U I O P — master the top row and unlock the full '
       'alphabet. Capital letters included.',
-  icon: '⬆️',
+  icon: Icons.vertical_align_top_rounded,
   lessons: [
 
     // ── Lesson 1 ──────────────────────────────────────────────────────────
@@ -643,7 +645,7 @@ const LessonCourse _bottomRowCourse = LessonCourse(
   description:
       'Z X C V B N M and punctuation. Finish all 26 letters and become '
       'a complete typist.',
-  icon: '⬇️',
+  icon: Icons.vertical_align_bottom_rounded,
   lessons: [
 
     // ── Lesson 1 ──────────────────────────────────────────────────────────
@@ -812,7 +814,7 @@ const LessonCourse _numbersCourse = LessonCourse(
   description:
       'Type numbers without looking. Essential for data entry, coding, '
       'mathematics, and any professional work.',
-  icon: '🔢',
+  icon: Icons.pin_outlined,
   lessons: [
 
     // ── Lesson 1 ──────────────────────────────────────────────────────────
@@ -982,7 +984,7 @@ const LessonCourse _symbolsCourse = LessonCourse(
   description:
       'Commas, periods, colons, brackets, and more. Professional and '
       'programming work requires every symbol.',
-  icon: '!@#',
+  icon: Icons.code_rounded,
   lessons: [
 
     // ── Lesson 1 ──────────────────────────────────────────────────────────
@@ -1152,7 +1154,7 @@ const LessonCourse _speedDrillsCourse = LessonCourse(
   description:
       'Push your WPM without sacrificing accuracy. Each lesson targets '
       'a different barrier: common words, flow, precision, and raw speed.',
-  icon: '⚡',
+  icon: Icons.speed_rounded,
   lessons: [
 
     // ── Lesson 1 ──────────────────────────────────────────────────────────

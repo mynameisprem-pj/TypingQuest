@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../theme/app_theme.dart';
 import '../../services/achievements_service.dart';
+import '../../widgets/app_scaffold.dart';
 
 class AchievementsScreen extends StatelessWidget {
   const AchievementsScreen({super.key});
@@ -13,10 +14,10 @@ class AchievementsScreen extends StatelessWidget {
 
     const categories = ['speed', 'accuracy', 'progress', 'dedication'];
     const catNames = {
-      'speed':       '🚀 Speed',
-      'accuracy':    '🎯 Accuracy',
-      'progress':    '📈 Progress',
-      'dedication':  '💪 Dedication',
+      'speed':       'Speed',
+      'accuracy':    'Accuracy',
+      'progress':    'Progress',
+      'dedication':  'Dedication',
     };
     const catColors = {
       'speed':      AppTheme.primary,
@@ -26,26 +27,9 @@ class AchievementsScreen extends StatelessWidget {
     };
 
     return Scaffold(
-      appBar: AppBar(
-        backgroundColor: AppTheme.surface,
-        elevation: 0,
-        title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('ACHIEVEMENTS',
-              style: AppTheme.heading(16, color: AppTheme.gold)),
-          Text('$done / $total unlocked',
-              style: AppTheme.body(12, color: AppTheme.textSecondary)),
-        ]),
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios, color: AppTheme.primary),
-          onPressed: () => Navigator.pop(context),
-        ),
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(1),
-          child: Container(height: 1, color: AppTheme.cardBorder),
-        ),
-      ),
+      appBar: PageBar('Achievements', subtitle: '$done of $total unlocked'),
       body: SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
+        padding: const EdgeInsets.all(18),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -67,9 +51,11 @@ class AchievementsScreen extends StatelessWidget {
                 Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                  Text('Total Progress',
-                      style: AppTheme.body(13,
-                          color: AppTheme.textSecondary)),
+                  Expanded(
+                    child: Text('Unlocked',
+                        style: AppTheme.body(13,
+                            color: AppTheme.textSecondary)),
+                  ),
                   Text('$done / $total',
                       style: AppTheme.heading(18, color: AppTheme.gold)),
                 ]),
@@ -99,17 +85,17 @@ class AchievementsScreen extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(catNames[cat]!,
-                      style: AppTheme.heading(16, color: catColor)),
+                      style: AppTheme.heading(16)),
                   const SizedBox(height: 12),
                   GridView.builder(
                     shrinkWrap: true,
                     physics:    const NeverScrollableScrollPhysics(),
                     gridDelegate:
                         const SliverGridDelegateWithMaxCrossAxisExtent(
-                      maxCrossAxisExtent: 260,
+                      maxCrossAxisExtent: 360,
                       mainAxisSpacing:    10,
                       crossAxisSpacing:   10,
-                      childAspectRatio:   1.6,
+                      mainAxisExtent:     84,
                     ),
                     itemCount:   catAchs.length,
                     itemBuilder: (_, i) {
@@ -146,9 +132,6 @@ class _AchievementCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Plain Container — this is a static display screen. There is no
-    // interaction or state change while it is visible, so AnimatedContainer
-    // adds animation overhead with zero visual benefit.
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
@@ -161,28 +144,15 @@ class _AchievementCard extends StatelessWidget {
               ? color.withValues(alpha: 0.40)
               : AppTheme.cardBorder,
         ),
-        boxShadow: isUnlocked
-            ? [BoxShadow(
-                color:      color.withValues(alpha: 0.12),
-                blurRadius: 8,
-              )]
-            : null,
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Emoji icon — Opacity is the correct way to dim an emoji.
-          // The previous code used Colors.transparent + Shadow(blurRadius:0)
-          // which is a broken hack (emoji colour is system-rendered; the Text
-          // color property is ignored by most emoji renderers).
-          isUnlocked
-              ? Text(achievement.icon,
-                  style: const TextStyle(fontSize: 28))
-              : Opacity(
-                  opacity: 0.35,
-                  child: Text('🔒',
-                      style: const TextStyle(fontSize: 28)),
-                ),
+          Icon(
+            isUnlocked ? achievement.icon : Icons.lock_outline_rounded,
+            size: 26,
+            color: isUnlocked ? color : AppTheme.textMuted,
+          ),
           const SizedBox(width: 10),
           Expanded(
             child: Column(
@@ -190,20 +160,18 @@ class _AchievementCard extends StatelessWidget {
               mainAxisAlignment:  MainAxisAlignment.center,
               children: [
                 Text(
-                  isUnlocked ? achievement.title : '???',
+                  achievement.title,
                   style: AppTheme.body(13,
                       color:  isUnlocked
                           ? AppTheme.textPrimary
-                          : AppTheme.textMuted,
+                          : AppTheme.textSecondary,
                       weight: FontWeight.bold),
                   maxLines:  1,
                   overflow:  TextOverflow.ellipsis,
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  isUnlocked
-                      ? achievement.description
-                      : 'Keep practicing to unlock',
+                  achievement.description,
                   style:    AppTheme.body(11, color: AppTheme.textSecondary),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,

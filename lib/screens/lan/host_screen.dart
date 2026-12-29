@@ -154,10 +154,10 @@ class _HostScreenState extends State<HostScreen> {
       appBar: AppBar(
         backgroundColor: AppTheme.surface,
         elevation: 0,
-        title: Text('HOST GAME',
-            style: AppTheme.heading(16, color: AppTheme.gold)),
+        title: Text('Host a race',
+            style: AppTheme.heading(16, weight: FontWeight.w600)),
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios, color: AppTheme.primary),
+          icon: const Icon(Icons.arrow_back_rounded, color: AppTheme.textPrimary),
           onPressed: () => Navigator.pop(context),
         ),
         bottom: PreferredSize(
@@ -166,7 +166,7 @@ class _HostScreenState extends State<HostScreen> {
         ),
       ),
       body: Padding(
-        padding: const EdgeInsets.all(24),
+        padding: const EdgeInsets.all(20),
         child: _hostIp == null ? _buildSetup() : _buildWaitingRoom(),
       ),
     );
@@ -183,17 +183,15 @@ class _HostScreenState extends State<HostScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Set Up Room',
-                  style: AppTheme.heading(24, color: AppTheme.gold)),
+              Text('Set up the room', style: AppTheme.heading(24)),
               const SizedBox(height: 4),
               Text('Choose your mode, text, and start hosting.',
                   style: AppTheme.body(14, color: AppTheme.textSecondary)),
               const SizedBox(height: 28),
 
               // ── Name ──────────────────────────────────────────────────
-              const _Label('YOUR NAME'),
+              const _Label('Your name'),
               const SizedBox(height: 8),
-              // textCapitalization removed — keyboard-only desktop app
               TextField(
                 controller: _nameCtrl,
                 style: AppTheme.body(16),
@@ -202,7 +200,7 @@ class _HostScreenState extends State<HostScreen> {
               const SizedBox(height: 24),
 
               // ── Mode Toggle ───────────────────────────────────────────
-              const _Label('RACE MODE'),
+              const _Label('Race mode'),
               const SizedBox(height: 10),
               Row(children: [
                 _ModeChip(
@@ -227,15 +225,14 @@ class _HostScreenState extends State<HostScreen> {
 
               // ── Race mode: text selection ─────────────────────────────
               if (_mode == _RaceMode.race) ...[
-                const _Label('RACE TEXT'),
+                const _Label('Race text'),
                 const SizedBox(height: 10),
-                Row(children: [
+                Wrap(spacing: 8, runSpacing: 8, children: [
                   _TabBtn(
                     label: 'Preset Texts',
                     active: !_useCustomText,
                     onTap: () => setState(() => _useCustomText = false),
                   ),
-                  const SizedBox(width: 8),
                   _TabBtn(
                     label: 'Custom Text',
                     active: _useCustomText,
@@ -322,7 +319,7 @@ class _HostScreenState extends State<HostScreen> {
 
               // ── Timed mode: time picker ───────────────────────────────
               if (_mode == _RaceMode.timed) ...[
-                const _Label('TIME LIMIT'),
+                const _Label('Time limit'),
                 const SizedBox(height: 10),
                 Wrap(
                   spacing: 10,
@@ -330,7 +327,7 @@ class _HostScreenState extends State<HostScreen> {
                   children: [30, 60, 90, 120, 180].map((secs) {
                     final sel = _timeLimitSecs == secs;
                     final label =
-                        secs < 60 ? '${secs}s' : '${secs ~/ 60}min';
+                        secs % 60 == 0 ? '${secs ~/ 60} min' : '$secs s';
                     return GestureDetector(
                       onTap: () => setState(() => _timeLimitSecs = secs),
                       child: AnimatedContainer(
@@ -377,7 +374,7 @@ class _HostScreenState extends State<HostScreen> {
                     Expanded(
                       child: Text(
                         'Everyone types the same text for $_timeLimitSecs seconds. '
-                        'Most words typed wins!',
+                        'The most words typed wins.',
                         style:
                             AppTheme.body(12, color: AppTheme.textSecondary),
                       ),
@@ -393,12 +390,12 @@ class _HostScreenState extends State<HostScreen> {
                 child: ElevatedButton.icon(
                   icon: const Icon(Icons.dns_outlined),
                   label: Text(
-                    _hosting ? 'Starting...' : 'START HOSTING',
+                    _hosting ? 'Starting...' : 'Start hosting',
                     style: AppTheme.heading(14),
                   ),
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: AppTheme.gold,
-                    foregroundColor: AppTheme.background,
+                    backgroundColor: AppTheme.primary,
+                    foregroundColor: Colors.white,
                     padding: const EdgeInsets.symmetric(vertical: 16),
                     disabledBackgroundColor: AppTheme.cardBorder,
                   ),
@@ -426,14 +423,13 @@ class _HostScreenState extends State<HostScreen> {
   // WAITING ROOM
   // ════════════════════════════════════════════════════════════════
   Widget _buildWaitingRoom() {
-    return Row(children: [
-      Expanded(
-        flex: 2,
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('Waiting Room',
-              style: AppTheme.heading(24, color: AppTheme.gold)),
+    final room = Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Waiting room', style: AppTheme.heading(24)),
           const SizedBox(height: 6),
-          Text('Share your IP with classmates.',
+          Text('Other players join with this address.',
               style: AppTheme.body(14, color: AppTheme.textSecondary)),
           const SizedBox(height: 20),
 
@@ -449,8 +445,8 @@ class _HostScreenState extends State<HostScreen> {
             child: Row(children: [
               const Icon(Icons.wifi, color: AppTheme.gold, size: 26),
               const SizedBox(width: 14),
-              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('YOUR IP ADDRESS',
+              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('Your IP address',
                     style: AppTheme.body(10, color: AppTheme.textSecondary)
                         .copyWith(letterSpacing: 1)),
                 Text(_hostIp!,
@@ -458,15 +454,14 @@ class _HostScreenState extends State<HostScreen> {
                 Text('Port: 8765',
                     style:
                         AppTheme.body(11, color: AppTheme.textSecondary)),
-              ]),
-              const Spacer(),
+              ])),
               IconButton(
                 icon: const Icon(Icons.copy, color: AppTheme.gold),
                 tooltip: 'Copy IP',
                 onPressed: () {
                   Clipboard.setData(ClipboardData(text: _hostIp!));
                   ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-                    content: Text('IP copied!'),
+                    content: Text('IP address copied'),
                     duration: Duration(seconds: 1),
                   ));
                 },
@@ -499,8 +494,8 @@ class _HostScreenState extends State<HostScreen> {
                     const SizedBox(width: 8),
                     Text(
                       _mode == _RaceMode.timed
-                          ? 'TIMED BATTLE  •  ${_timeLimitSecs < 60 ? "${_timeLimitSecs}s" : "${_timeLimitSecs ~/ 60}min"}'
-                          : 'FINISH RACE',
+                          ? 'Timed battle, $_timeLimitSecs seconds'
+                          : 'Finish race',
                       style: AppTheme.body(11,
                               color: _mode == _RaceMode.timed
                                   ? AppTheme.gold
@@ -527,7 +522,7 @@ class _HostScreenState extends State<HostScreen> {
                 ]),
           ),
 
-          const Spacer(),
+          const SizedBox(height: 20),
 
           SizedBox(
             width: double.infinity,
@@ -535,15 +530,15 @@ class _HostScreenState extends State<HostScreen> {
               icon: const Icon(Icons.play_arrow_rounded),
               label: Text(
                 _players.length < 2
-                    ? 'Waiting for players...'
-                    : 'START RACE',
+                    ? 'Waiting for players'
+                    : 'Start race',
                 style: AppTheme.heading(16),
               ),
               style: ElevatedButton.styleFrom(
                 backgroundColor: _players.length >= 2
-                    ? AppTheme.gold
+                    ? AppTheme.primary
                     : AppTheme.textMuted,
-                foregroundColor: AppTheme.background,
+                foregroundColor: Colors.white,
                 padding: const EdgeInsets.symmetric(vertical: 18),
                 shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(14)),
@@ -559,17 +554,14 @@ class _HostScreenState extends State<HostScreen> {
                   style: AppTheme.body(12, color: AppTheme.textSecondary)),
             ),
           ],
-        ]),
-      ),
+        ]);
 
-      const SizedBox(width: 24),
-
-      // Players list
-      Expanded(
-        flex: 1,
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+    final players = Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
           Row(children: [
-            Text('PLAYERS',
+            Text('Players',
                 style: AppTheme.body(12, color: AppTheme.textSecondary)
                     .copyWith(letterSpacing: 2)),
             const SizedBox(width: 8),
@@ -585,11 +577,8 @@ class _HostScreenState extends State<HostScreen> {
             ),
           ]),
           const SizedBox(height: 12),
-          Expanded(
-            child: ListView.builder(
-              itemCount: _players.length,
-              itemBuilder: (_, i) {
-                final p = _players[i];
+          for (final p in _players)
+              Builder(builder: (_) {
                 final isHost = p.id == 'host';
                 return Container(
                   margin: const EdgeInsets.only(bottom: 8),
@@ -621,20 +610,38 @@ class _HostScreenState extends State<HostScreen> {
                           color: AppTheme.gold.withValues(alpha: 0.2),
                           borderRadius: BorderRadius.circular(8),
                         ),
-                        child: Text('HOST',
+                        child: Text('Host',
                             style:
                                 AppTheme.body(10, color: AppTheme.gold)),
                       ),
                   ]),
                 );
-              },
-            ),
+              }),
+        ]);
+
+    return LayoutBuilder(
+      builder: (_, box) => SingleChildScrollView(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 960),
+            child: box.maxWidth < 700
+                ? Column(children: [
+                    room,
+                    const SizedBox(height: 24),
+                    players,
+                  ])
+                : Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Expanded(flex: 2, child: room),
+                    const SizedBox(width: 24),
+                    Expanded(child: players),
+                  ]),
           ),
-        ]),
+        ),
       ),
-    ]);
+    );
   }
 }
+
 
 // ── Small widgets ─────────────────────────────────────────────────────────
 class _Label extends StatelessWidget {
@@ -643,8 +650,8 @@ class _Label extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Text(
         text,
-        style: AppTheme.body(11, color: AppTheme.textSecondary)
-            .copyWith(letterSpacing: 2, fontWeight: FontWeight.bold),
+        style: AppTheme.body(13, color: AppTheme.textSecondary)
+            .copyWith(fontWeight: FontWeight.w600),
       );
 }
 

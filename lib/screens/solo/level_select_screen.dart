@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../theme/app_theme.dart';
 import '../../models/game_models.dart';
 import '../../services/progress_service.dart';
+import '../../widgets/app_scaffold.dart';
 import 'typing_screen.dart';
 
 class LevelSelectScreen extends StatefulWidget {
@@ -26,25 +27,7 @@ class _LevelSelectScreenState extends State<LevelSelectScreen> {
     final progress = ProgressService();
 
     return Scaffold(
-      appBar: AppBar(
-        backgroundColor: AppTheme.surface,
-        elevation: 0,
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(widget.difficulty.label.toUpperCase(), style: AppTheme.heading(16, color: _color)),
-            Text('Select a level to play', style: AppTheme.body(12, color: AppTheme.textSecondary)),
-          ],
-        ),
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios, color: AppTheme.primary),
-          onPressed: () => Navigator.pop(context),
-        ),
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(1),
-          child: Container(height: 1, color: AppTheme.cardBorder),
-        ),
-      ),
+      appBar: PageBar(widget.difficulty.label, subtitle: 'Choose a level'),
       body: Padding(
         padding: const EdgeInsets.all(20),
         child: GridView.builder(
@@ -123,8 +106,8 @@ class _LevelCellState extends State<_LevelCell> {
       child: Tooltip(
         message: widget.unlocked
             ? (completed
-                ? '${widget.stars}⭐ • Best: ${widget.wpm} WPM'
-                : 'Level ${widget.level} — Click to play')
+                ? '${widget.stars} of 3 stars, best ${widget.wpm} wpm'
+                : 'Level ${widget.level}')
             : 'Complete level ${widget.level - 1} to unlock',
         child: GestureDetector(
           onTap: widget.onTap,
@@ -147,9 +130,6 @@ class _LevelCellState extends State<_LevelCell> {
                             : AppTheme.cardBorder,
                 width: _hovered ? 1.5 : 1,
               ),
-              boxShadow: _hovered && widget.unlocked
-                  ? [BoxShadow(color: widget.color.withValues(alpha: 0.3), blurRadius: 10)]
-                  : null,
             ),
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
